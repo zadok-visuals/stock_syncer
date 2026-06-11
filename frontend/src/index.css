@@ -79,8 +79,12 @@ a:hover { text-decoration: underline; }
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  padding: 3rem 2rem 0;
+  padding: 3rem 0 0;      /* no side padding — image will go wall-to-wall */
   overflow: hidden;
+  position: sticky;       /* stays in place while right panel scrolls */
+  top: 0;
+  height: 100vh;
+  align-self: flex-start;
 }
 
 .auth-split-left-content {
@@ -89,6 +93,7 @@ a:hover { text-decoration: underline; }
   text-align: center;
   margin-bottom: 2.5rem;
   flex-shrink: 0;
+  padding: 0 2rem;        /* text gets side padding, image doesn't */
 }
 
 .auth-split-left-content h1 {
@@ -96,23 +101,26 @@ a:hover { text-decoration: underline; }
   font-weight: 800;
   margin-bottom: 1rem;
   line-height: 1.2;
+  color: #ffffff;  /* Override global h1 colour which is var(--primary) */
 }
 
 .auth-split-left-content p {
   font-size: 1rem;
-  opacity: 0.9;
+  color: rgba(255, 255, 255, 0.88);
   line-height: 1.6;
 }
 
 .auth-mockup-img {
-  width: 95%;
-  max-width: 600px;
-  border-radius: 12px 12px 0 0;
-  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.3);
+  width: 100%;            /* touches both walls */
+  max-width: 100%;
+  border-radius: 0;
+  box-shadow: none;       /* no shadow */
   display: block;
   margin-top: auto;
   flex-shrink: 0;
-  align-self: center;
+  align-self: stretch;    /* stretch to full panel width */
+  object-fit: cover;
+  object-position: top;
 }
 
 .auth-split-right {
