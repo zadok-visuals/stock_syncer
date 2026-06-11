@@ -53,20 +53,74 @@ exports.addProduct = async (req, res) => {
     }
 };
 
+const { queueAlertEmail } = require('../jobs/email.queue');
+
 exports.updateStock = async (req, res) => {
     try {
         const { tenantId, id: userId } = req.user;
         const { productId } = req.params;
         const { quantity } = req.body;
+        const qty = parseInt(quantity, 10);
 
-        // The trigger trg_stock_alert will automatically fire if quantity is critical
+        await db.query('BEGIN');
+
+        // 1. Update stock level
         await db.query(
-            'UPDATE stock_levels SET quantity = $1, updated_by = $2 WHERE product_id = $3 AND tenant_id = $4',
-            [quantity, userId, productId, tenantId]
+            'UPDATE stock_levels SET quantity = $1, updated_by = $2, updated_at = CURRENT_TIMESTAMP WHERE product_id = $3 AND tenant_id = $4',
+            [qty, userId, productId, tenantId]
         );
 
+        // 2. Fetch product and vendor info to check threshold
+        const prodRes = await db.query(`
+            SELECT p.threshold, p.name as product_name, p.vendor_id, v.email as vendor_email, t.name as supermarket_name
+            FROM products p
+            JOIN vendors v ON p.vendor_id = v.vendor_id
+            JOIN tenants t ON p.tenant_id = t.tenant_id
+            WHERE p.product_id = $1 AND p.tenant_id = $2
+        `, [productId, tenantId]);
+
+        if (prodRes.rows.length > 0) {
+            const prod = prodRes.rows[0];
+            
+            // Check if alert condition met
+            if (qty <= prod.threshold) {
+                // 3. Duplicate Suppression Check (last 24 hours unless it dropped to 0)
+                const dupCheck = await db.query(`
+                    SELECT alert_id
+                    FROM alerts 
+                    WHERE product_id = $1 AND triggered_at > NOW() - INTERVAL '24 hours'
+                    ORDER BY triggered_at DESC LIMIT 1
+                `, [productId]);
+
+                let shouldAlert = true;
+                if (dupCheck.rows.length > 0) {
+                    // Only re-alert if stock worsened to 0
+                    if (qty > 0) {
+                        shouldAlert = false;
+                    }
+                }
+
+                if (shouldAlert) {
+                    await db.query(
+                        'INSERT INTO alerts (product_id, tenant_id, vendor_id, status) VALUES ($1, $2, $3, $4)',
+                        [productId, tenantId, prod.vendor_id, 'pending']
+                    );
+                    
+                    // Queue Email Job
+                    await queueAlertEmail(prod.vendor_email, {
+                        product_name: prod.product_name,
+                        supermarket_name: prod.supermarket_name,
+                        quantity: qty,
+                        threshold: prod.threshold
+                    });
+                }
+            }
+        }
+
+        await db.query('COMMIT');
         res.json({ message: 'Stock updated successfully' });
     } catch (err) {
+        await db.query('ROLLBACK');
         console.error(err);
         res.status(500).json({ error: 'Failed to update stock' });
     }

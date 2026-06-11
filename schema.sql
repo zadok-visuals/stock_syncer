@@ -1,5 +1,4 @@
 -- Drop everything to allow clean re-runs
-DROP TRIGGER IF EXISTS trg_stock_alert ON stock_levels;
 DROP FUNCTION IF EXISTS fn_check_stock_and_alert;
 DROP VIEW IF EXISTS v_stock_status;
 
@@ -20,10 +19,10 @@ DROP TYPE IF EXISTS subscription_tier CASCADE;
 
 -- Create Enums
 CREATE TYPE user_role AS ENUM ('SUPER_ADMIN', 'SUPERMARKET_ADMIN', 'SUPERMARKET_STAFF', 'VENDOR');
-CREATE TYPE account_status AS ENUM ('active', 'suspended', 'locked');
+CREATE TYPE account_status AS ENUM ('active', 'suspended', 'locked', 'read_only');
 CREATE TYPE alert_status AS ENUM ('pending', 'acknowledged', 'delivery_scheduled', 'delivered');
 CREATE TYPE subscription_entity AS ENUM ('tenant', 'vendor');
-CREATE TYPE subscription_tier AS ENUM ('free', 'basic', 'pro', 'enterprise');
+CREATE TYPE subscription_tier AS ENUM ('free', 'starter', 'growth', 'business', 'enterprise');
 
 -- 1. Tenants Table (Supermarkets)
 CREATE TABLE tenants (
@@ -34,16 +33,28 @@ CREATE TABLE tenants (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 3. Vendors Table (Moved up so users can reference it)
+CREATE TABLE vendors (
+    vendor_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    company_name VARCHAR(255) NOT NULL,
+    contact_name VARCHAR(255),
+    email VARCHAR(255) NOT NULL,
+    phone VARCHAR(50),
+    subscription_tier subscription_tier DEFAULT 'starter',
+    status account_status DEFAULT 'active',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 2. Users Table
--- Uses 'id' as PK for backward compatibility with Auth backend, provides 'user_id' alias
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID GENERATED ALWAYS AS (id) STORED, 
-    tenant_id UUID, 
+    tenant_id UUID, -- For SUPERMARKET_ADMIN / STAFF
+    vendor_id UUID, -- NEW: For VENDOR accounts
     role user_role NOT NULL,
     name VARCHAR(255) NOT NULL,
     email VARCHAR(255) UNIQUE NOT NULL,
-    password TEXT NOT NULL, -- Serves as the requested password_hash
+    password TEXT NOT NULL, 
     status account_status DEFAULT 'active',
     last_login TIMESTAMP WITH TIME ZONE,
     failed_login_attempts INT DEFAULT 0,
@@ -51,20 +62,8 @@ CREATE TABLE users (
     reset_token TEXT,
     reset_token_expiry TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_users_tenant
-        FOREIGN KEY (tenant_id) REFERENCES tenants (tenant_id) ON DELETE SET NULL
-);
-
--- 3. Vendors Table
-CREATE TABLE vendors (
-    vendor_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    company_name VARCHAR(255) NOT NULL,
-    contact_name VARCHAR(255),
-    email VARCHAR(255) NOT NULL,
-    phone VARCHAR(50),
-    subscription_tier subscription_tier DEFAULT 'free',
-    status account_status DEFAULT 'active',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    CONSTRAINT fk_users_tenant FOREIGN KEY (tenant_id) REFERENCES tenants (tenant_id) ON DELETE SET NULL,
+    CONSTRAINT fk_users_vendor FOREIGN KEY (vendor_id) REFERENCES vendors (vendor_id) ON DELETE CASCADE
 );
 
 -- 4. Vendor_Tenants Junction Table
@@ -126,7 +125,7 @@ CREATE TABLE subscriptions (
     sub_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     entity_type subscription_entity NOT NULL,
     entity_id UUID NOT NULL,
-    tier subscription_tier NOT NULL DEFAULT 'free',
+    tier subscription_tier NOT NULL DEFAULT 'starter',
     amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     billing_date TIMESTAMP WITH TIME ZONE,
     status account_status DEFAULT 'active'
@@ -152,34 +151,5 @@ SELECT
 FROM stock_levels s
 JOIN products p ON s.product_id = p.product_id;
 
--- Trigger Function: fn_check_stock_and_alert
-CREATE OR REPLACE FUNCTION fn_check_stock_and_alert()
-RETURNS TRIGGER AS $$
-DECLARE
-    prod RECORD;
-    existing_alert UUID;
-BEGIN
-    SELECT threshold, vendor_id INTO prod FROM products WHERE product_id = NEW.product_id;
-    
-    IF NEW.quantity <= prod.threshold THEN
-        SELECT alert_id INTO existing_alert 
-        FROM alerts 
-        WHERE product_id = NEW.product_id AND status = 'pending' 
-        LIMIT 1;
-
-        IF existing_alert IS NULL THEN
-            INSERT INTO alerts (product_id, tenant_id, vendor_id, status)
-            VALUES (NEW.product_id, NEW.tenant_id, prod.vendor_id, 'pending');
-        END IF;
-    END IF;
-
-    NEW.updated_at = CURRENT_TIMESTAMP;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
--- Trigger: trg_stock_alert
-CREATE TRIGGER trg_stock_alert
-BEFORE INSERT OR UPDATE ON stock_levels
-FOR EACH ROW
-EXECUTE FUNCTION fn_check_stock_and_alert();
+-- NOTE: The PostgreSQL Trigger for Alerts has been removed!
+-- The logic is now handled in the Node.js backend using a Bull queue for reliable email notifications.

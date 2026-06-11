@@ -10,6 +10,9 @@ const vendorRoutes = require('./src/routes/vendor.routes');
 const staffRoutes = require('./src/routes/staff.routes');
 const alertRoutes = require('./src/routes/alert.routes');
 
+// Init Cron Jobs
+require('./src/jobs/cron');
+
 const app = express();
 
 // Middleware
