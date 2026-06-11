@@ -11,5 +11,6 @@ router.get('/tenants', superAdminController.getTenants);
 router.post('/tenants', superAdminController.createTenant);
 router.put('/tenants/:tenantId/deactivate', superAdminController.deactivateTenant);
 router.post('/tenants/:tenantId/trial', superAdminController.applyFreeTrial);
+router.post('/admins', superAdminController.createAdmin);
 
 module.exports = router;

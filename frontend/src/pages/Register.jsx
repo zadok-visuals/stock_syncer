@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { API_URL } from '../utils/api';
+import PasswordInput from '../components/PasswordInput';
 
 const Register = () => {
   const [searchParams] = useSearchParams();
@@ -81,17 +82,11 @@ const Register = () => {
           
           <div className="form-group">
             <label htmlFor="password">Password</label>
-            <input 
-              type="password" 
-              id="password"
-              className="form-control" 
+            <PasswordInput 
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              required 
+              showStrength={true}
             />
-            <small className="text-muted" style={{ marginTop: '0.25rem', fontSize: '0.8rem' }}>
-              Min 8 chars, mixed case, at least 1 number.
-            </small>
           </div>
 
           <div className="form-group">
@@ -101,11 +96,10 @@ const Register = () => {
               className="form-control"
               value={role}
               onChange={(e) => setRole(e.target.value)}
+              disabled={presetRole === 'VENDOR'} // Lock it if invited as vendor
             >
-              <option value="SUPER_ADMIN">Super Admin</option>
               <option value="SUPERMARKET_ADMIN">Supermarket Admin</option>
-              <option value="SUPERMARKET_STAFF">Supermarket Staff</option>
-              <option value="VENDOR">Vendor</option>
+              {presetRole === 'VENDOR' && <option value="VENDOR">Vendor</option>}
             </select>
           </div>
 

@@ -10,12 +10,30 @@ const LOCK_TIME_MS = 15 * 60 * 1000; // 15 minutes
 // Password minimum: 8 characters, mixed case, one number
 const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 
+exports.checkSetupStatus = async (req, res) => {
+    try {
+        const result = await db.query("SELECT COUNT(*) FROM users WHERE role = 'SUPER_ADMIN'");
+        const hasSuperAdmin = parseInt(result.rows[0].count, 10) > 0;
+        res.json({ hasSuperAdmin });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
+
 exports.register = async (req, res) => {
     try {
         const { email, name, password, role, tenantId, tenantName } = req.body;
 
         if (!passwordRegex.test(password)) {
             return res.status(400).json({ error: 'Password must be at least 8 characters long, contain mixed case and at least one number.' });
+        }
+
+        if (role === 'SUPER_ADMIN') {
+            const superAdminCheck = await db.query("SELECT id FROM users WHERE role = 'SUPER_ADMIN' LIMIT 1");
+            if (superAdminCheck.rows.length > 0) {
+                return res.status(403).json({ error: 'A Super Admin already exists. Additional Super Admins must be created from the dashboard.' });
+            }
         }
 
         // Check if user exists

@@ -58,6 +58,35 @@ exports.createTenant = async (req, res) => {
     }
 };
 
+exports.createAdmin = async (req, res) => {
+    try {
+        const { name, email, password } = req.body;
+        const bcrypt = require('bcrypt');
+        
+        const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+        if (!passwordRegex.test(password)) {
+            return res.status(400).json({ error: 'Password must be at least 8 characters long, contain mixed case and at least one number.' });
+        }
+
+        const userCheck = await db.query('SELECT id FROM users WHERE email = $1', [email]);
+        if (userCheck.rows.length > 0) {
+            return res.status(400).json({ error: 'Email already in use.' });
+        }
+
+        const hashedPassword = await bcrypt.hash(password, 10);
+
+        await db.query(
+            "INSERT INTO users (name, email, password, role) VALUES ($1, $2, $3, 'SUPER_ADMIN')",
+            [name, email, hashedPassword]
+        );
+
+        res.status(201).json({ message: 'Super Admin created successfully.' });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to create Super Admin.' });
+    }
+};
+
 exports.deactivateTenant = async (req, res) => {
     try {
         const { tenantId } = req.params;

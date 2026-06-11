@@ -7,6 +7,9 @@ const SuperAdminHome = () => {
   const [showModal, setShowModal] = useState(false);
   const [formData, setFormData] = useState({ name: '', address: '', admin_name: '', admin_email: '' });
 
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [adminFormData, setAdminFormData] = useState({ name: '', email: '', password: '' });
+
   const fetchTenants = () => {
     api.get('/super-admin/tenants').then(res => setTenants(res.data)).catch(console.error);
   };
@@ -25,6 +28,18 @@ const SuperAdminHome = () => {
       alert('Tenant created and admin invited!');
     } catch (err) {
       alert(err.response?.data?.error || 'Failed to create tenant');
+    }
+  };
+
+  const handleAdminSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post('/super-admin/admins', adminFormData);
+      setShowAdminModal(false);
+      setAdminFormData({ name: '', email: '', password: '' });
+      alert('Additional Super Admin created successfully!');
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to create Super Admin');
     }
   };
 
@@ -51,11 +66,16 @@ const SuperAdminHome = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
         <h1>Super Admin Dashboard</h1>
-        <button className="btn" onClick={() => setShowModal(true)}>
-          <Plus size={18} /> New Tenant
-        </button>
+        <div style={{ display: 'flex', gap: '1rem' }}>
+          <button className="btn" style={{ background: 'var(--text-muted)' }} onClick={() => setShowAdminModal(true)}>
+            <Plus size={18} /> New Super Admin
+          </button>
+          <button className="btn" onClick={() => setShowModal(true)}>
+            <Plus size={18} /> New Tenant
+          </button>
+        </div>
       </div>
 
       <div className="table-container">
@@ -123,6 +143,32 @@ const SuperAdminHome = () => {
                 <input required className="form-control" type="email" value={formData.admin_email} onChange={e => setFormData({...formData, admin_email: e.target.value})} />
               </div>
               <button type="submit" className="btn" style={{ width: '100%' }}>Create & Send Invite</button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showAdminModal && (
+        <div className="modal-overlay">
+          <div className="modal-content">
+            <div className="modal-header">
+              <h2>Add Super Admin</h2>
+              <button className="modal-close" onClick={() => setShowAdminModal(false)}>&times;</button>
+            </div>
+            <form onSubmit={handleAdminSubmit}>
+              <div className="form-group">
+                <label>Admin Name</label>
+                <input required className="form-control" type="text" value={adminFormData.name} onChange={e => setAdminFormData({...adminFormData, name: e.target.value})} />
+              </div>
+              <div className="form-group">
+                <label>Email Address</label>
+                <input required className="form-control" type="email" value={adminFormData.email} onChange={e => setAdminFormData({...adminFormData, email: e.target.value})} />
+              </div>
+              <div className="form-group">
+                <label>Password</label>
+                <input required className="form-control" type="password" value={adminFormData.password} onChange={e => setAdminFormData({...adminFormData, password: e.target.value})} />
+              </div>
+              <button type="submit" className="btn" style={{ width: '100%', background: 'var(--danger-color, #dc3545)' }}>Create Super Admin</button>
             </form>
           </div>
         </div>

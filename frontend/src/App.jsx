@@ -23,6 +23,7 @@ import VendorBilling from './pages/vendor/VendorBilling';
 
 // Super Admin Pages
 import SuperAdminHome from './pages/superadmin/SuperAdminHome';
+import SuperAdminSetup from './pages/SuperAdminSetup';
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { user } = useContext(AuthContext);
@@ -83,6 +84,7 @@ function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/superadmin-setup" element={<SuperAdminSetup />} />
       <Route 
         path="/dashboard/*" 
         element={
