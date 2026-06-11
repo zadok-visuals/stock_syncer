@@ -1,5 +1,5 @@
 import React, { useState, useContext } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 
 const Login = () => {
@@ -61,6 +61,10 @@ const Login = () => {
           <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem' }} disabled={loading}>
             {loading ? 'Signing in...' : 'Sign In'}
           </button>
+
+          <p style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.9rem' }}>
+            Don't have an account? <Link to="/register">Register here</Link>
+          </p>
         </form>
       </div>
     </div>
