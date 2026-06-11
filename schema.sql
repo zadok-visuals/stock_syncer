@@ -10,6 +10,8 @@ DROP TABLE IF EXISTS vendor_tenants CASCADE;
 DROP TABLE IF EXISTS vendors CASCADE;
 DROP TABLE IF EXISTS users CASCADE;
 DROP TABLE IF EXISTS tenants CASCADE;
+DROP TABLE IF EXISTS invitations CASCADE;
+DROP TABLE IF EXISTS email_logs CASCADE;
 
 DROP TYPE IF EXISTS user_role CASCADE;
 DROP TYPE IF EXISTS account_status CASCADE;
@@ -61,6 +63,9 @@ CREATE TABLE users (
     locked_until TIMESTAMP WITH TIME ZONE,
     reset_token TEXT,
     reset_token_expiry TIMESTAMP WITH TIME ZONE,
+    terms_accepted BOOLEAN DEFAULT FALSE,
+    terms_accepted_at TIMESTAMP WITH TIME ZONE,
+    terms_version VARCHAR(50),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_users_tenant FOREIGN KEY (tenant_id) REFERENCES tenants (tenant_id) ON DELETE SET NULL,
     CONSTRAINT fk_users_vendor FOREIGN KEY (vendor_id) REFERENCES vendors (vendor_id) ON DELETE CASCADE
@@ -129,6 +134,28 @@ CREATE TABLE subscriptions (
     amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     billing_date TIMESTAMP WITH TIME ZONE,
     status account_status DEFAULT 'active'
+);
+
+-- 9. Invitations Table
+CREATE TABLE invitations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    token VARCHAR(100) UNIQUE NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    role user_role NOT NULL,
+    tenant_id UUID,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    used BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 10. Email Logs Table
+CREATE TABLE email_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    recipient_email VARCHAR(255) NOT NULL,
+    email_type VARCHAR(100) NOT NULL,
+    status VARCHAR(50) NOT NULL,
+    sent_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    error_message TEXT
 );
 
 -- View: v_stock_status
