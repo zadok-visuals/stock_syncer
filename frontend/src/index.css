@@ -12,6 +12,20 @@
   --warning: #f57c00;
 }
 
+/* Alert / inline warning messages */
+.alert {
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.alert-error {
+  background: #fff3cd;
+  color: #856404;
+  border: 1px solid #ffc107;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;

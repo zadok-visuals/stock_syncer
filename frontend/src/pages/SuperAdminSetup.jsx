@@ -7,6 +7,7 @@ const SuperAdminSetup = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   
   const [status, setStatus] = useState('checking'); // checking, available, blocked
   const [error, setError] = useState('');
@@ -33,6 +34,10 @@ const SuperAdminSetup = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!termsAccepted) {
+      setError('You must accept the Terms of Service and Privacy Policy.');
+      return;
+    }
     setError('');
     setLoading(true);
 
@@ -40,7 +45,7 @@ const SuperAdminSetup = () => {
       const response = await fetch(`${API_URL}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password, role: 'SUPER_ADMIN' }),
+        body: JSON.stringify({ name, email, password, role: 'SUPER_ADMIN', termsAccepted: true, termsVersion: 'v1.0 June 2025' }),
       });
       
       const data = await response.json();
@@ -104,8 +109,22 @@ const SuperAdminSetup = () => {
               showStrength={true}
             />
           </div>
+
+          <div className="form-group" style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', marginTop: '1.5rem', background: 'var(--bg-light)', padding: '1rem', borderRadius: '8px' }}>
+            <input 
+              type="checkbox" 
+              id="terms" 
+              checked={termsAccepted}
+              onChange={(e) => setTermsAccepted(e.target.checked)}
+              required
+              style={{ marginTop: '0.25rem' }}
+            />
+            <label htmlFor="terms" style={{ margin: 0, fontWeight: 'normal', fontSize: '0.9rem', lineHeight: '1.4' }}>
+              I have read and agree to the <a href="/terms-of-service" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>Terms of Service</a> and <a href="/privacy-policy" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>Privacy Policy</a>.
+            </label>
+          </div>
           
-          <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem' }} disabled={loading}>
+          <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem' }} disabled={loading || !termsAccepted}>
             {loading ? 'Setting up...' : 'Create Master Account'}
           </button>
         </form>
