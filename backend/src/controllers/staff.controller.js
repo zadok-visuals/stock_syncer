@@ -41,8 +41,8 @@ exports.inviteStaff = async (req, res) => {
         expiresAt.setHours(expiresAt.getHours() + 72); // 72 hours
 
         await db.query(
-            'INSERT INTO invitations (token, email, role, tenant_id, expires_at) VALUES ($1, $2, $3, $4, $5)',
-            [token, email, 'SUPERMARKET_STAFF', tenantId, expiresAt]
+            'INSERT INTO invitations (token, email, role, tenant_id, expires_at, name) VALUES ($1, $2, $3, $4, $5, $6)',
+            [token, email, 'SUPERMARKET_STAFF', tenantId, expiresAt, name]
         );
 
         // Get tenant name for email

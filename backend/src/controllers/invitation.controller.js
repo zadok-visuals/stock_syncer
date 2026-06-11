@@ -16,7 +16,7 @@ exports.verifyToken = async (req, res) => {
         if (invite.used) return res.status(400).json({ error: 'This invitation has already been used.' });
         if (new Date() > new Date(invite.expires_at)) return res.status(400).json({ error: 'This invitation has expired.' });
 
-        res.json({ email: invite.email, role: invite.role, tenantId: invite.tenant_id });
+        res.json({ email: invite.email, name: invite.name, role: invite.role, tenantId: invite.tenant_id });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to verify token' });

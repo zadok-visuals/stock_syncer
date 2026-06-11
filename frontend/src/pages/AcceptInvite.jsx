@@ -33,6 +33,9 @@ const AcceptInvite = () => {
         if (!response.ok) throw new Error(data.error || 'Failed to verify token');
         
         setInviteData(data);
+        if (data.name) {
+          setName(data.name);
+        }
       } catch (err) {
         setError(err.message);
       } finally {
