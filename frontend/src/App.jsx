@@ -1,27 +1,70 @@
-import React from 'react';
-import { Routes, Route } from 'react-router-dom';
+import React, { useContext } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, AuthContext } from './context/AuthContext';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
-import Unauthorized from './pages/Unauthorized';
-import ProtectedRoute from './components/ProtectedRoute';
+
+// Admin Pages
+import AdminHome from './pages/admin/AdminHome';
+import ProductManagement from './pages/admin/ProductManagement';
+import VendorManagement from './pages/admin/VendorManagement';
+import StaffManagement from './pages/admin/StaffManagement';
+import AlertCentre from './pages/admin/AlertCentre';
+
+// Staff Pages
+import StockUpdate from './pages/staff/StockUpdate';
+
+const ProtectedRoute = ({ children, allowedRoles }) => {
+  const { user } = useContext(AuthContext);
+  if (!user) return <Navigate to="/login" />;
+  if (allowedRoles && !allowedRoles.includes(user.role)) return <Navigate to="/dashboard" />;
+  return children;
+};
+
+const DashboardRouter = () => {
+  const { user } = useContext(AuthContext);
+  if (!user) return null;
+
+  if (user.role === 'SUPERMARKET_ADMIN') {
+    return (
+      <Routes>
+        <Route path="/" element={<AdminHome />} />
+        <Route path="products" element={<ProductManagement />} />
+        <Route path="vendors" element={<VendorManagement />} />
+        <Route path="staff" element={<StaffManagement />} />
+        <Route path="alerts" element={<AlertCentre />} />
+      </Routes>
+    );
+  }
+
+  if (user.role === 'SUPERMARKET_STAFF') {
+    return (
+      <Routes>
+        <Route path="/" element={<StockUpdate />} />
+      </Routes>
+    );
+  }
+
+  return <p>Dashboard for your role is not yet implemented.</p>;
+};
 
 function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
-      <Route path="/unauthorized" element={<Unauthorized />} />
-      
-      {/* Protected Routes */}
       <Route 
-        path="/*" 
+        path="/dashboard/*" 
         element={
           <ProtectedRoute>
             <Dashboard />
           </ProtectedRoute>
-        } 
-      />
+        }
+      >
+          <Route path="*" element={<DashboardRouter />} />
+      </Route>
+      <Route path="/" element={<Navigate to="/dashboard" />} />
     </Routes>
   );
 }

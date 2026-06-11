@@ -4,6 +4,11 @@ require('dotenv').config();
 
 const authRoutes = require('./src/routes/auth.routes');
 const userRoutes = require('./src/routes/user.routes');
+const dashboardRoutes = require('./src/routes/dashboard.routes');
+const productRoutes = require('./src/routes/product.routes');
+const vendorRoutes = require('./src/routes/vendor.routes');
+const staffRoutes = require('./src/routes/staff.routes');
+const alertRoutes = require('./src/routes/alert.routes');
 
 const app = express();
 
@@ -14,6 +19,11 @@ app.use(express.json());
 // Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/products', productRoutes);
+app.use('/api/vendors', vendorRoutes);
+app.use('/api/staff', staffRoutes);
+app.use('/api/alerts', alertRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

@@ -1,0 +1,20 @@
+const express = require('express');
+const router = express.Router();
+const multer = require('multer');
+const productController = require('../controllers/product.controller');
+const { verifyToken } = require('../middleware/auth.middleware');
+const { checkRole } = require('../middleware/rbac.middleware');
+
+const upload = multer({ storage: multer.memoryStorage() });
+
+router.use(verifyToken);
+
+// Accessible by Staff and Admin
+router.get('/', checkRole(['SUPERMARKET_ADMIN', 'SUPERMARKET_STAFF']), productController.getProducts);
+router.put('/:productId/stock', checkRole(['SUPERMARKET_ADMIN', 'SUPERMARKET_STAFF']), productController.updateStock);
+
+// Admin only
+router.post('/', checkRole(['SUPERMARKET_ADMIN']), productController.addProduct);
+router.post('/bulk-upload', checkRole(['SUPERMARKET_ADMIN']), upload.single('file'), productController.bulkUpload);
+
+module.exports = router;
