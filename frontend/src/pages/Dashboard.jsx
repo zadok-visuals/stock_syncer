@@ -1,7 +1,17 @@
 import React, { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useNavigate, Outlet, Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Package, Users, Contact, Bell, LogOut } from 'lucide-react';
+import { LayoutDashboard, Package, Users, Contact, Bell, LogOut, CreditCard, User } from 'lucide-react';
+
+const roleLabel = (role) => {
+    switch(role) {
+        case 'SUPER_ADMIN': return 'Super Admin';
+        case 'SUPERMARKET_ADMIN': return 'Supermarket Admin';
+        case 'SUPERMARKET_STAFF': return 'Staff';
+        case 'VENDOR': return 'Vendor';
+        default: return role;
+    }
+};
 
 const Dashboard = () => {
     const { user, logout } = useContext(AuthContext);
@@ -82,7 +92,7 @@ const Dashboard = () => {
                                 </li>
                                 <li>
                                     <Link to="/dashboard/billing" className={isActive('/dashboard/billing')}>
-                                        <Users size={20} /> Billing & Account
+                                        <CreditCard size={20} /> Billing & Account
                                     </Link>
                                 </li>
                             </>
@@ -97,23 +107,45 @@ const Dashboard = () => {
                                 </li>
                                 <li>
                                     <Link to="/dashboard/billing" className={isActive('/dashboard/billing')}>
-                                        <Users size={20} /> Platform Billing
+                                        <CreditCard size={20} /> Platform Billing
                                     </Link>
                                 </li>
                             </>
                         )}
-                        
-                        <li>
-                            <button onClick={handleLogout} style={{ marginTop: 'auto' }}>
-                                <LogOut size={20} /> Logout
-                            </button>
-                        </li>
                     </ul>
                 </nav>
+
+                {/* Logout at the very bottom */}
+                <div className="sidebar-footer">
+                    <button className="logout-btn" onClick={handleLogout}>
+                        <LogOut size={20} /> Logout
+                    </button>
+                </div>
             </aside>
-            <main className="main-content">
-                <Outlet />
-            </main>
+
+            <div className="main-area">
+                {/* Top Header Bar */}
+                <header className="top-header">
+                    <div className="top-header-left">
+                        <h3>Welcome back</h3>
+                    </div>
+                    <div className="top-header-right">
+                        <div className="user-info">
+                            <div className="user-avatar">
+                                <User size={18} />
+                            </div>
+                            <div className="user-details">
+                                <span className="user-name">{user.name}</span>
+                                <span className="user-role">{roleLabel(user.role)}</span>
+                            </div>
+                        </div>
+                    </div>
+                </header>
+
+                <main className="main-content">
+                    <Outlet />
+                </main>
+            </div>
         </div>
     );
 };
