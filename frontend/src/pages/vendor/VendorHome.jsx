@@ -11,43 +11,44 @@ const VendorHome = () => {
 
   if (!stats) return <div>Loading...</div>;
 
+  const cards = [
+    {
+      label: 'Connected Supermarkets',
+      value: stats.totalSupermarkets,
+      icon: <Store size={22} />,
+      gradient: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+    },
+    {
+      label: 'Products Tracked',
+      value: stats.totalProducts,
+      icon: <Package size={22} />,
+      gradient: 'linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)',
+    },
+    {
+      label: 'Active Alerts',
+      value: stats.activeAlerts,
+      icon: <AlertTriangle size={22} />,
+      gradient: stats.activeAlerts > 0
+        ? 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)'
+        : 'linear-gradient(135deg, #a8edea 0%, #fed6e3 100%)',
+    },
+  ];
+
   return (
     <div>
       <h1 style={{ marginBottom: '1.5rem' }}>Vendor Overview</h1>
-      <div className="grid-summary">
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-            <div style={{ padding: '1rem', background: 'var(--primary-light)', borderRadius: '50%', color: 'white' }}>
-              <Store size={24} />
+      <div className="grid-cards">
+        {cards.map((card, i) => (
+          <div className="card stat-card" key={i}>
+            <div className="stat-card-icon" style={{ background: card.gradient }}>
+              {card.icon}
             </div>
-            <div>
-              <p style={{ color: 'var(--text-muted)', margin: 0 }}>Connected Supermarkets</p>
-              <h2 style={{ margin: '0.25rem 0 0 0', color: 'var(--primary-dark)' }}>{stats.totalSupermarkets}</h2>
-            </div>
-          </div>
-        </div>
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-            <div style={{ padding: '1rem', background: 'var(--primary-light)', borderRadius: '50%', color: 'white' }}>
-              <Package size={24} />
-            </div>
-            <div>
-              <p style={{ color: 'var(--text-muted)', margin: 0 }}>Products Tracked</p>
-              <h2 style={{ margin: '0.25rem 0 0 0', color: 'var(--primary-dark)' }}>{stats.totalProducts}</h2>
+            <div className="stat-card-body">
+              <span className="stat-card-label">{card.label}</span>
+              <span className="stat-card-value">{card.value}</span>
             </div>
           </div>
-        </div>
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-            <div style={{ padding: '1rem', background: 'var(--error)', borderRadius: '50%', color: 'white' }}>
-              <AlertTriangle size={24} />
-            </div>
-            <div>
-              <p style={{ color: 'var(--text-muted)', margin: 0 }}>Active Alerts</p>
-              <h2 style={{ margin: '0.25rem 0 0 0', color: 'var(--error)' }}>{stats.activeAlerts}</h2>
-            </div>
-          </div>
-        </div>
+        ))}
       </div>
     </div>
   );
