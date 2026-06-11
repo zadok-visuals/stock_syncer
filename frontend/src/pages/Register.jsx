@@ -149,8 +149,12 @@ const Register = () => {
             </label>
           </div>
           
-          <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem' }} disabled={loading || !termsAccepted}>
-            {loading ? 'Creating Account...' : 'Register'}
+          <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={loading || !termsAccepted}>
+            {loading ? (
+              <><span className="spinner"></span> Creating Account...</>
+            ) : (
+              'Register'
+            )}
           </button>
 
           <p style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.9rem' }}>

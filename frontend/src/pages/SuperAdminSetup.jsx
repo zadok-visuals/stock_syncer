@@ -124,8 +124,12 @@ const SuperAdminSetup = () => {
             </label>
           </div>
           
-          <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem' }} disabled={loading || !termsAccepted}>
-            {loading ? 'Setting up...' : 'Create Master Account'}
+          <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={loading || !termsAccepted}>
+            {loading ? (
+              <><span className="spinner"></span> Setting up...</>
+            ) : (
+              'Create Master Account'
+            )}
           </button>
         </form>
       </div>

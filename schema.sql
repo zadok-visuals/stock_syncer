@@ -141,6 +141,7 @@ CREATE TABLE invitations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     token VARCHAR(100) UNIQUE NOT NULL,
     email VARCHAR(255) NOT NULL,
+    name VARCHAR(255),
     role user_role NOT NULL,
     tenant_id UUID,
     expires_at TIMESTAMP WITH TIME ZONE NOT NULL,

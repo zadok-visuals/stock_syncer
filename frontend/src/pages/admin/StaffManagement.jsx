@@ -5,6 +5,7 @@ import { Plus, UserMinus, Mail, Ban } from 'lucide-react';
 const StaffManagement = () => {
   const [staff, setStaff] = useState([]);
   const [showModal, setShowModal] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState({ name: '', email: '' });
 
   const fetchStaff = () => getStaff().then(setStaff).catch(console.error);
@@ -15,6 +16,7 @@ const StaffManagement = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSaving(true);
     try {
       await inviteStaff(formData);
       setShowModal(false);
@@ -22,6 +24,8 @@ const StaffManagement = () => {
       fetchStaff();
     } catch (err) {
       alert(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -122,7 +126,13 @@ const StaffManagement = () => {
                 <label>Email</label>
                 <input required className="form-control" type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} />
               </div>
-              <button type="submit" className="btn" style={{ width: '100%' }}>Send Invite</button>
+              <button type="submit" className="btn" style={{ width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={saving}>
+                {saving ? (
+                  <><span className="spinner"></span> Sending...</>
+                ) : (
+                  'Send Invite'
+                )}
+              </button>
             </form>
           </div>
         </div>

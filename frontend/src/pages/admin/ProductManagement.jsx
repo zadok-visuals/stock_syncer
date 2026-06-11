@@ -6,6 +6,8 @@ const ProductManagement = () => {
   const [products, setProducts] = useState([]);
   const [vendors, setVendors] = useState([]);
   const [showModal, setShowModal] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [formData, setFormData] = useState({ name: '', sku: '', category: '', unit: '', vendor_id: '', threshold: 10 });
   const fileInputRef = useRef(null);
 
@@ -20,6 +22,7 @@ const ProductManagement = () => {
 
   const handleAddSubmit = async (e) => {
     e.preventDefault();
+    setSaving(true);
     try {
       await addProduct(formData);
       setShowModal(false);
@@ -27,12 +30,15 @@ const ProductManagement = () => {
       fetchInitialData();
     } catch (err) {
       alert(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleFileUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    setUploading(true);
     try {
       await bulkUploadCSV(file);
       alert('Upload successful');
@@ -40,6 +46,7 @@ const ProductManagement = () => {
     } catch (err) {
       alert(err.message);
     } finally {
+      setUploading(false);
       e.target.value = null;
     }
   };
@@ -136,7 +143,13 @@ const ProductManagement = () => {
                 <label>Threshold</label>
                 <input required className="form-control" type="number" value={formData.threshold} onChange={e => setFormData({...formData, threshold: parseInt(e.target.value)})} />
               </div>
-              <button type="submit" className="btn" style={{ width: '100%' }}>Save Product</button>
+              <button type="submit" className="btn" style={{ width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={saving}>
+                {saving ? (
+                  <><span className="spinner"></span> Saving...</>
+                ) : (
+                  'Save Product'
+                )}
+              </button>
             </form>
           </div>
         </div>

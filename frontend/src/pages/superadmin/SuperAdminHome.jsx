@@ -9,6 +9,9 @@ const SuperAdminHome = () => {
 
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [adminFormData, setAdminFormData] = useState({ name: '', email: '', password: '' });
+  
+  const [savingTenant, setSavingTenant] = useState(false);
+  const [savingAdmin, setSavingAdmin] = useState(false);
 
   const fetchTenants = () => {
     api.get('/super-admin/tenants').then(res => setTenants(res.data)).catch(console.error);
@@ -20,6 +23,7 @@ const SuperAdminHome = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSavingTenant(true);
     try {
       await api.post('/super-admin/tenants', formData);
       setShowModal(false);
@@ -28,11 +32,14 @@ const SuperAdminHome = () => {
       alert('Tenant created and admin invited!');
     } catch (err) {
       alert(err.response?.data?.error || 'Failed to create tenant');
+    } finally {
+      setSavingTenant(false);
     }
   };
 
   const handleAdminSubmit = async (e) => {
     e.preventDefault();
+    setSavingAdmin(true);
     try {
       await api.post('/super-admin/admins', adminFormData);
       setShowAdminModal(false);
@@ -40,6 +47,8 @@ const SuperAdminHome = () => {
       alert('Additional Super Admin created successfully!');
     } catch (err) {
       alert(err.response?.data?.error || 'Failed to create Super Admin');
+    } finally {
+      setSavingAdmin(false);
     }
   };
 
@@ -157,7 +166,13 @@ const SuperAdminHome = () => {
                 <label>Admin Email</label>
                 <input required className="form-control" type="email" value={formData.admin_email} onChange={e => setFormData({...formData, admin_email: e.target.value})} />
               </div>
-              <button type="submit" className="btn" style={{ width: '100%' }}>Create & Send Invite</button>
+              <button type="submit" className="btn" style={{ width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={savingTenant}>
+                {savingTenant ? (
+                  <><span className="spinner"></span> Creating...</>
+                ) : (
+                  'Create & Send Invite'
+                )}
+              </button>
             </form>
           </div>
         </div>
@@ -183,7 +198,13 @@ const SuperAdminHome = () => {
                 <label>Password</label>
                 <input required className="form-control" type="password" value={adminFormData.password} onChange={e => setAdminFormData({...adminFormData, password: e.target.value})} />
               </div>
-              <button type="submit" className="btn" style={{ width: '100%', background: 'var(--danger-color, #dc3545)' }}>Create Super Admin</button>
+              <button type="submit" className="btn" style={{ width: '100%', background: 'var(--danger-color, #dc3545)', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={savingAdmin}>
+                {savingAdmin ? (
+                  <><span className="spinner"></span> Creating...</>
+                ) : (
+                  'Create Super Admin'
+                )}
+              </button>
             </form>
           </div>
         </div>

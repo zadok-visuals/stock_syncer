@@ -56,8 +56,12 @@ const Login = () => {
             />
           </div>
           
-          <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem' }} disabled={loading}>
-            {loading ? 'Signing in...' : 'Sign In'}
+          <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={loading}>
+            {loading ? (
+              <><span className="spinner"></span> Signing in...</>
+            ) : (
+              'Sign In'
+            )}
           </button>
 
           <p style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.9rem' }}>

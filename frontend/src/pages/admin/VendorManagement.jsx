@@ -5,6 +5,7 @@ import { Plus, Ban, Mail } from 'lucide-react';
 const VendorManagement = () => {
   const [vendors, setVendors] = useState([]);
   const [showModal, setShowModal] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState({ company_name: '', contact_name: '', email: '', phone: '' });
 
   const fetchVendors = () => getVendors().then(setVendors).catch(console.error);
@@ -15,6 +16,7 @@ const VendorManagement = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSaving(true);
     try {
       await addVendor(formData);
       setShowModal(false);
@@ -22,6 +24,8 @@ const VendorManagement = () => {
       fetchVendors();
     } catch (err) {
       alert(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -123,7 +127,13 @@ const VendorManagement = () => {
                 <label>Phone</label>
                 <input className="form-control" type="text" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} />
               </div>
-              <button type="submit" className="btn" style={{ width: '100%' }}>Send Invite & Save</button>
+              <button type="submit" className="btn" style={{ width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={saving}>
+                {saving ? (
+                  <><span className="spinner"></span> Saving...</>
+                ) : (
+                  'Send Invite & Save'
+                )}
+              </button>
             </form>
           </div>
         </div>
