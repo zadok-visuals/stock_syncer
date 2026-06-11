@@ -31,23 +31,20 @@ exports.createTenant = async (req, res) => {
         );
         const tenantId = tRes.rows[0].tenant_id;
 
-        // Create admin user
-        const resetToken = crypto.randomBytes(32).toString('hex');
-        const resetTokenExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000);
-        
+        const { queueInvitationEmail } = require('../jobs/email.queue');
+
+        // Create secure invitation token
+        const token = crypto.randomBytes(32).toString('hex');
+        const expiresAt = new Date();
+        expiresAt.setHours(expiresAt.getHours() + 72);
+
         await db.query(
-            "INSERT INTO users (tenant_id, name, email, role, password, reset_token, reset_token_expiry) VALUES ($1, $2, $3, 'SUPERMARKET_ADMIN', 'INVITED_NO_PASS', $4, $5)",
-            [tenantId, admin_name, admin_email, resetToken, resetTokenExpiry]
+            'INSERT INTO invitations (token, email, role, tenant_id, expires_at) VALUES ($1, $2, $3, $4, $5)',
+            [token, admin_email, 'SUPERMARKET_ADMIN', tenantId, expiresAt]
         );
 
-        // MOCK EMAIL SENDING
-        const inviteLink = `http://localhost:5173/reset-password?token=${resetToken}`;
-        console.log(`\n========================================`);
-        console.log(`MOCK EMAIL: Supermarket Admin Invite to ${admin_email}`);
-        console.log(`Hello ${admin_name},`);
-        console.log(`Your supermarket tenant account for "${name}" has been created on StockSync.`);
-        console.log(`Please set your password here to login: ${inviteLink}`);
-        console.log(`========================================\n`);
+        // Send real email via Resend
+        await queueInvitationEmail(admin_email, 'SUPERMARKET_ADMIN', token, name);
 
         await db.query('COMMIT');
         res.status(201).json({ message: 'Tenant created and invited successfully' });
