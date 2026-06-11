@@ -7,6 +7,7 @@ const userRoutes = require('./src/routes/user.routes');
 const dashboardRoutes = require('./src/routes/dashboard.routes');
 const productRoutes = require('./src/routes/product.routes');
 const vendorRoutes = require('./src/routes/vendor.routes');
+const staffRoutes = require('./src/routes/staff.routes');
 const alertRoutes = require('./src/routes/alert.routes');
 const vendorPortalRoutes = require('./src/routes/vendor-portal.routes');
 const superAdminRoutes = require('./src/routes/super-admin.routes');
