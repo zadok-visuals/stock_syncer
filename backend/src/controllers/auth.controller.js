@@ -23,7 +23,11 @@ exports.checkSetupStatus = async (req, res) => {
 
 exports.register = async (req, res) => {
     try {
-        const { email, name, password, role, tenantId, tenantName } = req.body;
+        const { email, name, password, role, tenantId, tenantName, termsAccepted, termsVersion } = req.body;
+
+        if (!termsAccepted) {
+            return res.status(400).json({ error: 'You must accept the Terms of Service and Privacy Policy.' });
+        }
 
         if (!passwordRegex.test(password)) {
             return res.status(400).json({ error: 'Password must be at least 8 characters long, contain mixed case and at least one number.' });
@@ -71,8 +75,8 @@ exports.register = async (req, res) => {
         }
 
         const result = await db.query(
-            'INSERT INTO users (email, name, password, role, tenant_id, vendor_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, email, name, role',
-            [email, name, hashedPassword, role, finalTenantId, vendorId]
+            'INSERT INTO users (email, name, password, role, tenant_id, vendor_id, terms_accepted, terms_accepted_at, terms_version) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8) RETURNING id, email, name, role',
+            [email, name, hashedPassword, role, finalTenantId, vendorId, termsAccepted, termsVersion]
         );
 
         await db.query('COMMIT');

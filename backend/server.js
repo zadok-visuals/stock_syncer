@@ -11,6 +11,7 @@ const staffRoutes = require('./src/routes/staff.routes');
 const alertRoutes = require('./src/routes/alert.routes');
 const vendorPortalRoutes = require('./src/routes/vendor-portal.routes');
 const superAdminRoutes = require('./src/routes/super-admin.routes');
+const invitationRoutes = require('./src/routes/invitation.routes');
 
 // Init Cron Jobs
 require('./src/jobs/cron');
@@ -46,6 +47,7 @@ app.use('/api/staff', staffRoutes);
 app.use('/api/alerts', alertRoutes);
 app.use('/api/vendor-portal', vendorPortalRoutes);
 app.use('/api/super-admin', superAdminRoutes);
+app.use('/api/invitations', invitationRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

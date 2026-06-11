@@ -12,6 +12,7 @@ const Register = () => {
   const [password, setPassword] = useState('');
   const [role, setRole] = useState(presetRole);
   const [tenantName, setTenantName] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   
@@ -19,11 +20,22 @@ const Register = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!termsAccepted) {
+      setError('You must accept the Terms of Service and Privacy Policy.');
+      return;
+    }
     setError('');
     setLoading(true);
 
     try {
-      const body = { name, email, password, role };
+      const body = { 
+        name, 
+        email, 
+        password, 
+        role, 
+        termsAccepted: true,
+        termsVersion: 'v1.0 June 2025' 
+      };
       if (role === 'SUPERMARKET_ADMIN') {
         body.tenantName = tenantName;
       }
@@ -123,8 +135,21 @@ const Register = () => {
               To register as a Vendor, you must first be invited by a supermarket. Use the same email address that the supermarket used to invite you.
             </div>
           )}
+          <div className="form-group" style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', marginTop: '1.5rem', background: 'var(--bg-light)', padding: '1rem', borderRadius: '8px' }}>
+            <input 
+              type="checkbox" 
+              id="terms" 
+              checked={termsAccepted}
+              onChange={(e) => setTermsAccepted(e.target.checked)}
+              required
+              style={{ marginTop: '0.25rem' }}
+            />
+            <label htmlFor="terms" style={{ margin: 0, fontWeight: 'normal', fontSize: '0.9rem', lineHeight: '1.4' }}>
+              I have read and agree to the <a href="/terms-of-service" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>Terms of Service</a> and <a href="/privacy-policy" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>Privacy Policy</a>.
+            </label>
+          </div>
           
-          <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem' }} disabled={loading}>
+          <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem' }} disabled={loading || !termsAccepted}>
             {loading ? 'Creating Account...' : 'Register'}
           </button>
 

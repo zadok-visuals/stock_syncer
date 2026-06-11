@@ -1,0 +1,77 @@
+const db = require('../db/pool');
+const bcrypt = require('bcrypt');
+
+exports.verifyToken = async (req, res) => {
+    try {
+        const { token } = req.query;
+        if (!token) return res.status(400).json({ error: 'Token is required' });
+
+        const result = await db.query(
+            "SELECT * FROM invitations WHERE token = $1",
+            [token]
+        );
+        const invite = result.rows[0];
+
+        if (!invite) return res.status(404).json({ error: 'Invalid invitation token.' });
+        if (invite.used) return res.status(400).json({ error: 'This invitation has already been used.' });
+        if (new Date() > new Date(invite.expires_at)) return res.status(400).json({ error: 'This invitation has expired.' });
+
+        res.json({ email: invite.email, role: invite.role, tenantId: invite.tenant_id });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to verify token' });
+    }
+};
+
+exports.acceptInvite = async (req, res) => {
+    try {
+        const { token, name, password, termsAccepted, termsVersion } = req.body;
+        
+        if (!termsAccepted) {
+            return res.status(400).json({ error: 'You must accept the Terms of Service and Privacy Policy.' });
+        }
+
+        const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+        if (!passwordRegex.test(password)) {
+            return res.status(400).json({ error: 'Password must be at least 8 characters long, contain mixed case and at least one number.' });
+        }
+
+        await db.query('BEGIN');
+
+        // Verify token again
+        const result = await db.query(
+            "SELECT * FROM invitations WHERE token = $1 FOR UPDATE",
+            [token]
+        );
+        const invite = result.rows[0];
+
+        if (!invite) throw new Error('Invalid invitation token.');
+        if (invite.used) throw new Error('This invitation has already been used.');
+        if (new Date() > new Date(invite.expires_at)) throw new Error('This invitation has expired.');
+
+        const hashedPassword = await bcrypt.hash(password, 10);
+
+        let vendorId = null;
+        if (invite.role === 'VENDOR') {
+            const vendorResult = await db.query('SELECT vendor_id FROM vendors WHERE email = $1', [invite.email]);
+            if (vendorResult.rows.length > 0) vendorId = vendorResult.rows[0].vendor_id;
+        }
+
+        // Create user
+        await db.query(
+            `INSERT INTO users (email, name, password, role, tenant_id, vendor_id, terms_accepted, terms_accepted_at, terms_version) 
+             VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8)`,
+            [invite.email, name, hashedPassword, invite.role, invite.tenant_id, vendorId, termsAccepted, termsVersion]
+        );
+
+        // Mark token as used
+        await db.query("UPDATE invitations SET used = TRUE WHERE id = $1", [invite.id]);
+
+        await db.query('COMMIT');
+        res.json({ message: 'Account created successfully. You can now log in.' });
+    } catch (err) {
+        await db.query('ROLLBACK');
+        console.error(err);
+        res.status(400).json({ error: err.message || 'Failed to accept invite' });
+    }
+};

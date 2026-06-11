@@ -25,6 +25,12 @@ import VendorBilling from './pages/vendor/VendorBilling';
 import SuperAdminHome from './pages/superadmin/SuperAdminHome';
 import SuperAdminSetup from './pages/SuperAdminSetup';
 
+import PrivacyPolicy from './pages/PrivacyPolicy';
+import TermsOfService from './pages/TermsOfService';
+import Contact from './pages/Contact';
+import AcceptInvite from './pages/AcceptInvite';
+import CookieBanner from './components/CookieBanner';
+
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { user } = useContext(AuthContext);
   if (!user) return <Navigate to="/login" />;
@@ -80,23 +86,50 @@ const DashboardRouter = () => {
 };
 
 function App() {
+  const { user } = useContext(AuthContext);
+
+  if (!user) {
+    return (
+      <>
+        <CookieBanner />
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/superadmin-setup" element={<SuperAdminSetup />} />
+          <Route path="/accept-invite" element={<AcceptInvite />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+          <Route path="/terms-of-service" element={<TermsOfService />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </>
+    );
+  }
+
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
-      <Route path="/superadmin-setup" element={<SuperAdminSetup />} />
-      <Route 
-        path="/dashboard/*" 
-        element={
-          <ProtectedRoute>
-            <Dashboard />
-          </ProtectedRoute>
-        }
-      >
-          <Route path="*" element={<DashboardRouter />} />
-      </Route>
-      <Route path="/" element={<Navigate to="/dashboard" />} />
-    </Routes>
+    <>
+      <CookieBanner />
+      <Routes>
+        <Route 
+          path="/dashboard/*" 
+          element={
+            <ProtectedRoute>
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        >
+            <Route path="*" element={<DashboardRouter />} />
+        </Route>
+        
+        {/* We add public routes here just in case a logged-in user hits them directly */}
+        <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+        <Route path="/terms-of-service" element={<TermsOfService />} />
+        <Route path="/contact" element={<Contact />} />
+        
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
+    </>
   );
 }
 

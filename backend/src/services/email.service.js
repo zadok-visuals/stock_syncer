@@ -1,7 +1,8 @@
 const { Resend } = require('resend');
 const db = require('../db/pool');
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+// Only initialize Resend if the API key is present (avoids crash in local dev)
+const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 const FROM_EMAIL = 'StockSync <admin@visibbu.com>';
 const REPLY_TO = 'admin@visibbu.com';

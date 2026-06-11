@@ -40,13 +40,23 @@ exports.addVendor = async (req, res) => {
             [vendorId, tenantId]
         );
 
-        // MOCK EMAIL SENDING
-        console.log(`\n========================================`);
-        console.log(`MOCK EMAIL: Vendor Invite to ${email}`);
-        console.log(`Hello ${contact_name || company_name},`);
-        console.log(`You have been invited to connect with a supermarket on StockSync.`);
-        console.log(`Link: http://localhost:5173/register?role=VENDOR`);
-        console.log(`========================================\n`);
+        const crypto = require('crypto');
+        const { queueInvitationEmail } = require('../jobs/email.queue');
+        
+        const token = crypto.randomBytes(32).toString('hex');
+        const expiresAt = new Date();
+        expiresAt.setHours(expiresAt.getHours() + 72); // 72 hours
+
+        await db.query(
+            'INSERT INTO invitations (token, email, role, tenant_id, expires_at) VALUES ($1, $2, $3, $4, $5)',
+            [token, email, 'VENDOR', tenantId, expiresAt]
+        );
+
+        // Get tenant name for email
+        const tenantRes = await db.query('SELECT name FROM tenants WHERE tenant_id = $1', [tenantId]);
+        const tenantName = tenantRes.rows[0].name;
+
+        await queueInvitationEmail(email, 'VENDOR', token, tenantName);
 
         await db.query('COMMIT');
         res.status(201).json({ message: 'Vendor added and invited successfully' });
@@ -54,6 +64,45 @@ exports.addVendor = async (req, res) => {
         await db.query('ROLLBACK');
         console.error(err);
         res.status(500).json({ error: 'Failed to add vendor' });
+    }
+};
+
+exports.resendInvite = async (req, res) => {
+    try {
+        const { tenantId } = req.user;
+        const { vendorId } = req.params;
+
+        // Verify vendor belongs to tenant
+        const vendorCheck = await db.query(
+            'SELECT v.email FROM vendors v JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id WHERE v.vendor_id = $1 AND vt.tenant_id = $2',
+            [vendorId, tenantId]
+        );
+        if (vendorCheck.rows.length === 0) return res.status(404).json({ error: 'Vendor not found' });
+        
+        const email = vendorCheck.rows[0].email;
+
+        const crypto = require('crypto');
+        const { queueInvitationEmail } = require('../jobs/email.queue');
+        
+        const token = crypto.randomBytes(32).toString('hex');
+        const expiresAt = new Date();
+        expiresAt.setHours(expiresAt.getHours() + 72);
+
+        // Invalidate old tokens
+        await db.query("UPDATE invitations SET used = TRUE WHERE email = $1 AND role = 'VENDOR'", [email]);
+
+        await db.query(
+            'INSERT INTO invitations (token, email, role, tenant_id, expires_at) VALUES ($1, $2, $3, $4, $5)',
+            [token, email, 'VENDOR', tenantId, expiresAt]
+        );
+
+        const tenantRes = await db.query('SELECT name FROM tenants WHERE tenant_id = $1', [tenantId]);
+        await queueInvitationEmail(email, 'VENDOR', token, tenantRes.rows[0].name);
+
+        res.json({ message: 'Invitation resent successfully' });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to resend invite' });
     }
 };
 

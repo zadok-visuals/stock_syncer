@@ -9,6 +9,7 @@ router.use(checkRole(['SUPERMARKET_ADMIN']));
 
 router.get('/', staffController.getStaff);
 router.post('/', staffController.inviteStaff);
+router.post('/:inviteId/resend-invite', staffController.resendInvite);
 router.put('/:userId/deactivate', staffController.deactivateStaff);
 
 module.exports = router;

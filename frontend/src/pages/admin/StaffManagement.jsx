@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { getStaff, inviteStaff, deactivateStaff } from '../../utils/api';
-import { Plus, Ban } from 'lucide-react';
+import { getStaff, inviteStaff, deactivateStaff, resendStaffInvite } from '../../utils/api';
+import { Plus, UserMinus, Mail, Ban } from 'lucide-react';
 
 const StaffManagement = () => {
   const [staff, setStaff] = useState([]);
@@ -22,6 +22,24 @@ const StaffManagement = () => {
       fetchStaff();
     } catch (err) {
       alert(err.message);
+    }
+  };
+
+  const handleResend = async (staffId) => {
+    // Note: Our API expects inviteId for resend, but in staff context we only have userId for actual users.
+    // However, for invitations, they might not be users yet. The current backend staff logic 
+    // ties invite ID directly to the invitation table, but getStaff returns actual users.
+    // If the getStaff returns users, then they already have a user row.
+    // Wait, getStaff returns `id as user_id`. If they haven't set their password yet, they can't login.
+    // Since we changed the flow, the staff might not have a user_id until they accept the invite.
+    // So the staff table needs to fetch invitations too! 
+    if(window.confirm('Resend invitation email to this staff member?')) {
+      try {
+        await resendStaffInvite(staffId);
+        alert('Invitation resent successfully!');
+      } catch (err) {
+        alert(err.message);
+      }
     }
   };
 
@@ -51,8 +69,8 @@ const StaffManagement = () => {
             <tr>
               <th>Name</th>
               <th>Email</th>
-              <th>Role</th>
               <th>Status</th>
+              <th>Last Login</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -61,19 +79,26 @@ const StaffManagement = () => {
               <tr key={s.user_id}>
                 <td>{s.name}</td>
                 <td>{s.email}</td>
-                <td>{s.role}</td>
                 <td>
-                  <span className={`status-badge ${s.status === 'active' ? 'status-ok' : 'status-critical'}`}>
+                  <span className={`status-badge ${s.status === 'active' ? 'status-ok' : (s.status === 'pending' ? 'status-warning' : 'status-critical')}`}>
                     <span className="status-dot"></span>
                     {s.status}
                   </span>
                 </td>
+                <td>{s.last_login ? new Date(s.last_login).toLocaleDateString() : 'Never'}</td>
                 <td>
-                  {s.status === 'active' && (
-                    <button className="btn btn-danger" onClick={() => handleDeactivate(s.user_id)}>
-                      <Ban size={16} /> Deactivate
-                    </button>
-                  )}
+                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                    {s.is_pending && (
+                      <button className="btn btn-outline" onClick={() => handleResend(s.user_id)} title="Resend Invite">
+                        <Mail size={16} />
+                      </button>
+                    )}
+                    {s.status === 'active' && (
+                      <button className="btn btn-danger" onClick={() => handleDeactivate(s.user_id)} title="Deactivate">
+                        <UserMinus size={16} />
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

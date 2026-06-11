@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { getVendors, addVendor, suspendVendor } from '../../utils/api';
-import { Plus, Ban } from 'lucide-react';
+import { getVendors, addVendor, suspendVendor, resendVendorInvite } from '../../utils/api';
+import { Plus, Ban, Mail } from 'lucide-react';
 
 const VendorManagement = () => {
   const [vendors, setVendors] = useState([]);
@@ -30,6 +30,17 @@ const VendorManagement = () => {
       try {
         await suspendVendor(vendorId);
         fetchVendors();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+  };
+
+  const handleResend = async (vendorId) => {
+    if(window.confirm('Resend invitation email to this vendor?')) {
+      try {
+        await resendVendorInvite(vendorId);
+        alert('Invitation resent successfully!');
       } catch (err) {
         alert(err.message);
       }
@@ -71,11 +82,16 @@ const VendorManagement = () => {
                 </td>
                 <td>{v.products_count}</td>
                 <td>
-                  {v.link_status === 'active' && (
-                    <button className="btn btn-danger" onClick={() => handleSuspend(v.vendor_id)}>
-                      <Ban size={16} /> Suspend
+                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                    <button className="btn btn-outline" onClick={() => handleResend(v.vendor_id)} title="Resend Invite">
+                      <Mail size={16} />
                     </button>
-                  )}
+                    {v.link_status === 'active' && (
+                      <button className="btn btn-danger" onClick={() => handleSuspend(v.vendor_id)} title="Suspend">
+                        <Ban size={16} />
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

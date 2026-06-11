@@ -95,6 +95,7 @@ export const addVendor = (vendor) => fetchWithAuth('/vendors', {
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(vendor),
 });
+export const resendVendorInvite = (vendorId) => fetchWithAuth(`/vendors/${vendorId}/resend-invite`, { method: 'POST' });
 export const suspendVendor = (vendorId) => fetchWithAuth(`/vendors/${vendorId}/suspend`, { method: 'PUT' });
 
 // Staff
@@ -104,6 +105,7 @@ export const inviteStaff = (staff) => fetchWithAuth('/staff', {
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(staff),
 });
+export const resendStaffInvite = (inviteId) => fetchWithAuth(`/staff/${inviteId}/resend-invite`, { method: 'POST' });
 export const deactivateStaff = (userId) => fetchWithAuth(`/staff/${userId}/deactivate`, { method: 'PUT' });
 
 // Alerts

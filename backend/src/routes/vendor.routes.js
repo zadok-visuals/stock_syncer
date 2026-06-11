@@ -5,10 +5,9 @@ const { verifyToken } = require('../middleware/auth.middleware');
 const { checkRole } = require('../middleware/rbac.middleware');
 
 router.use(verifyToken);
-router.use(checkRole(['SUPERMARKET_ADMIN']));
-
-router.get('/', vendorController.getVendors);
-router.post('/', vendorController.addVendor);
-router.put('/:vendorId/suspend', vendorController.suspendVendor);
+router.get('/', checkRole(['SUPERMARKET_ADMIN', 'SUPERMARKET_STAFF']), vendorController.getVendors);
+router.post('/', checkRole(['SUPERMARKET_ADMIN']), vendorController.addVendor);
+router.post('/:vendorId/resend-invite', checkRole(['SUPERMARKET_ADMIN']), vendorController.resendInvite);
+router.put('/:vendorId/suspend', checkRole(['SUPERMARKET_ADMIN']), vendorController.suspendVendor);
 
 module.exports = router;
