@@ -12,7 +12,7 @@ const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 
 exports.register = async (req, res) => {
     try {
-        const { email, name, password, role, tenantId } = req.body;
+        const { email, name, password, role, tenantId, tenantName } = req.body;
 
         if (!passwordRegex.test(password)) {
             return res.status(400).json({ error: 'Password must be at least 8 characters long, contain mixed case and at least one number.' });
@@ -26,23 +26,41 @@ exports.register = async (req, res) => {
 
         const hashedPassword = await bcrypt.hash(password, 10);
 
+        await db.query('BEGIN');
+
+        let finalTenantId = tenantId || null;
         let vendorId = null;
+
+        // Auto-create tenant for SUPERMARKET_ADMIN self-registration
+        if (role === 'SUPERMARKET_ADMIN' && !finalTenantId) {
+            const tName = tenantName || `${name}'s Supermarket`;
+            const tRes = await db.query(
+                "INSERT INTO tenants (name) VALUES ($1) RETURNING tenant_id",
+                [tName]
+            );
+            finalTenantId = tRes.rows[0].tenant_id;
+        }
+
+        // Link vendor for VENDOR registration
         if (role === 'VENDOR') {
             const vendorCheck = await db.query('SELECT vendor_id FROM vendors WHERE email = $1', [email]);
             if (vendorCheck.rows.length > 0) {
                 vendorId = vendorCheck.rows[0].vendor_id;
             } else {
+                await db.query('ROLLBACK');
                 return res.status(400).json({ error: 'No vendor profile found for this email. Ask a supermarket to invite you first.' });
             }
         }
 
         const result = await db.query(
             'INSERT INTO users (email, name, password, role, tenant_id, vendor_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, email, name, role',
-            [email, name, hashedPassword, role, tenantId || null, vendorId]
+            [email, name, hashedPassword, role, finalTenantId, vendorId]
         );
 
+        await db.query('COMMIT');
         res.status(201).json({ message: 'User registered successfully', user: result.rows[0] });
     } catch (err) {
+        await db.query('ROLLBACK');
         console.error(err);
         res.status(500).json({ error: 'Internal Server Error' });
     }

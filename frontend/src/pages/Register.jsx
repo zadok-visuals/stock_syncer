@@ -1,12 +1,16 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { API_URL } from '../utils/api';
 
 const Register = () => {
+  const [searchParams] = useSearchParams();
+  const presetRole = searchParams.get('role') || 'SUPERMARKET_ADMIN';
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('SUPERMARKET_ADMIN');
+  const [role, setRole] = useState(presetRole);
+  const [tenantName, setTenantName] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   
@@ -18,10 +22,15 @@ const Register = () => {
     setLoading(true);
 
     try {
+      const body = { name, email, password, role };
+      if (role === 'SUPERMARKET_ADMIN') {
+        body.tenantName = tenantName;
+      }
+
       const response = await fetch(`${API_URL}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password, role }),
+        body: JSON.stringify(body),
       });
       
       const data = await response.json();
@@ -30,7 +39,6 @@ const Register = () => {
         throw new Error(data.error || 'Registration failed');
       }
       
-      // Successfully registered, navigate to login
       navigate('/login');
     } catch (err) {
       setError(err.message);
@@ -100,6 +108,27 @@ const Register = () => {
               <option value="VENDOR">Vendor</option>
             </select>
           </div>
+
+          {role === 'SUPERMARKET_ADMIN' && (
+            <div className="form-group">
+              <label htmlFor="tenantName">Supermarket Name</label>
+              <input 
+                type="text" 
+                id="tenantName"
+                className="form-control"
+                placeholder="e.g. ShopRite Lekki"
+                value={tenantName}
+                onChange={(e) => setTenantName(e.target.value)}
+                required
+              />
+            </div>
+          )}
+
+          {role === 'VENDOR' && (
+            <div className="alert" style={{ background: 'var(--bg-light)', padding: '0.75rem', borderRadius: '8px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+              To register as a Vendor, you must first be invited by a supermarket. Use the same email address that the supermarket used to invite you.
+            </div>
+          )}
           
           <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem' }} disabled={loading}>
             {loading ? 'Creating Account...' : 'Register'}

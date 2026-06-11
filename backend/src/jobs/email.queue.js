@@ -2,9 +2,13 @@ const Queue = require('bull');
 const nodemailer = require('nodemailer');
 
 // Setup Bull Queue connecting to Redis
-// Ensure Redis is running (default port 6379)
+// Uses REDIS_URL env var in production (Upstash), falls back to localhost for dev
+const redisConfig = process.env.REDIS_URL 
+    ? process.env.REDIS_URL 
+    : { port: 6379, host: '127.0.0.1' };
+
 const emailQueue = new Queue('email-queue', {
-    redis: { port: 6379, host: '127.0.0.1' }
+    redis: redisConfig
 });
 
 // Configure Nodemailer (mock transport for dev, easily swappable with SendGrid/Mailgun)

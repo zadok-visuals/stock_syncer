@@ -1,4 +1,4 @@
-export const API_URL = 'http://localhost:5000/api';
+export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 const fetchWithAuth = async (url, options = {}) => {
   const token = localStorage.getItem('token');
@@ -11,10 +11,31 @@ const fetchWithAuth = async (url, options = {}) => {
   const data = await response.json();
   
   if (!response.ok) {
-    throw new Error(data.error || 'API Request Failed');
+    const err = new Error(data.error || 'API Request Failed');
+    err.response = { data };
+    throw err;
   }
   return data;
 };
+
+// === Default export: axios-style object for Vendor/SuperAdmin pages ===
+const api = {
+  get: (url) => fetchWithAuth(url).then(data => ({ data })),
+  post: (url, body) => fetchWithAuth(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).then(data => ({ data })),
+  put: (url, body) => fetchWithAuth(url, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  }).then(data => ({ data })),
+};
+
+export default api;
+
+// === Named exports: used by Admin/Staff pages ===
 
 export const loginCall = async (email, password) => {
   const response = await fetch(`${API_URL}/auth/login`, {
