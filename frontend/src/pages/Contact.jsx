@@ -26,7 +26,7 @@ const Contact = () => {
             <div>
               <h3 style={{ marginBottom: '0.5rem', color: 'var(--text)' }}>WhatsApp Support</h3>
               <a 
-                href="https://wa.me/2340000000000" 
+                href="https://wa.me/2349161020581" 
                 target="_blank" 
                 rel="noopener noreferrer"
                 style={{ fontSize: '1.2rem', color: '#25D366', textDecoration: 'none', fontWeight: 'bold' }}
