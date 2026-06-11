@@ -60,17 +60,106 @@ h1, h2, h3, h4 { color: var(--primary); margin-bottom: 1rem; }
 a { color: var(--primary); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
-/* Layouts */
-.auth-layout {
+/* ==================================================
+   Split-Screen Auth Layout (Login, Register, Setup)
+   ================================================== */
+.auth-split-layout {
+  display: flex;
   min-height: 100vh;
+  width: 100%;
+  background-color: var(--bg);
+}
+
+.auth-split-left {
+  flex: 1;
+  background-color: var(--primary);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  padding: 4rem;
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-split-left-content {
+  max-width: 500px;
+  z-index: 2;
+}
+
+.auth-split-left-content h1 {
+  font-size: 2.5rem;
+  font-weight: 800;
+  margin-bottom: 1rem;
+  line-height: 1.2;
+}
+
+.auth-split-left-content p {
+  font-size: 1.1rem;
+  opacity: 0.9;
+  line-height: 1.5;
+}
+
+.auth-mockup-img {
+  position: absolute;
+  bottom: -50px;
+  right: -50px;
+  width: 120%;
+  max-width: 800px;
+  border-radius: 12px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+  z-index: 1;
+}
+
+.auth-split-right {
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--background);
-  padding: 1rem;
+  padding: 2rem;
+  background-color: var(--surface);
 }
 
-.auth-card { width: 100%; max-width: 400px; }
+.auth-split-form-container {
+  width: 100%;
+  max-width: 420px;
+}
+
+.auth-split-form-container h2 {
+  font-size: 1.8rem;
+  font-weight: 700;
+  margin-bottom: 2rem;
+  color: var(--text);
+}
+
+.auth-input {
+  background-color: #f9fafb;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  font-size: 1rem;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.auth-input:focus {
+  background-color: #ffffff;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+  outline: none;
+}
+
+.auth-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+  color: var(--text);
+  opacity: 0.8;
+}
+
+@media (max-width: 900px) {
+  .auth-split-left {
+    display: none;
+  }
+}
 
 .app-layout {
   display: flex;

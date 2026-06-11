@@ -61,39 +61,48 @@ const Register = () => {
   };
 
   return (
-    <div className="auth-layout">
-      <div className="card auth-card">
-        <h2 style={{ textAlign: 'center', marginBottom: '2rem' }}>Create Account</h2>
+    <div className="auth-split-layout">
+      <div className="auth-split-left">
+        <div className="auth-split-left-content">
+          <h1>Streamline your supermarket operations</h1>
+          <p>Join StockSync to manage inventory, track vendors, and sync stock across multiple branches seamlessly.</p>
+        </div>
+        <img src="/auth-mockup.png" alt="StockSync Dashboard" className="auth-mockup-img" />
+      </div>
+      
+      <div className="auth-split-right">
+        <div className="auth-split-form-container">
+          <h2>Create your account</h2>
         
         {error && <div className="alert alert-error">{error}</div>}
         
         <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label htmlFor="name">Full Name</label>
+          <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+            <label htmlFor="name" className="auth-label">Name</label>
             <input 
               type="text" 
               id="name"
-              className="form-control" 
+              className="form-control auth-input" 
               value={name}
               onChange={(e) => setName(e.target.value)}
               required 
             />
           </div>
 
-          <div className="form-group">
-            <label htmlFor="email">Email Address</label>
+          <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+            <label htmlFor="email" className="auth-label">Email</label>
             <input 
               type="email" 
               id="email"
-              className="form-control" 
+              className="form-control auth-input" 
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required 
             />
           </div>
           
-          <div className="form-group">
-            <label htmlFor="password">Password</label>
+          <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+            <label htmlFor="password" className="auth-label">Password</label>
             <PasswordInput 
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -101,11 +110,11 @@ const Register = () => {
             />
           </div>
 
-          <div className="form-group">
-            <label htmlFor="role">Account Type</label>
+          <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+            <label htmlFor="role" className="auth-label">Account Type</label>
             <select 
               id="role"
-              className="form-control"
+              className="form-control auth-input"
               value={role}
               onChange={(e) => setRole(e.target.value)}
               disabled={presetRole === 'VENDOR'} // Lock it if invited as vendor
@@ -116,12 +125,12 @@ const Register = () => {
           </div>
 
           {role === 'SUPERMARKET_ADMIN' && (
-            <div className="form-group">
-              <label htmlFor="tenantName">Supermarket Name</label>
+            <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+              <label htmlFor="tenantName" className="auth-label">Supermarket Name</label>
               <input 
                 type="text" 
                 id="tenantName"
-                className="form-control"
+                className="form-control auth-input"
                 placeholder="e.g. ShopRite Lekki"
                 value={tenantName}
                 onChange={(e) => setTenantName(e.target.value)}
@@ -149,18 +158,19 @@ const Register = () => {
             </label>
           </div>
           
-          <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={loading || !termsAccepted}>
+          <button type="submit" className="btn" style={{ width: '100%', padding: '0.85rem', marginTop: '1rem', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={loading || !termsAccepted}>
             {loading ? (
               <><span className="spinner"></span> Creating Account...</>
             ) : (
-              'Register'
+              'Sign Up'
             )}
           </button>
 
-          <p style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.9rem' }}>
-            Already have an account? <Link to="/login">Sign In</Link>
+          <p style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.9rem', color: 'var(--text)' }}>
+            Already have an account? <Link to="/login" style={{ fontWeight: '600' }}>Sign in</Link>
           </p>
         </form>
+        </div>
       </div>
     </div>
   );

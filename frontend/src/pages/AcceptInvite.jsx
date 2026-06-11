@@ -85,10 +85,18 @@ const AcceptInvite = () => {
   }
 
   return (
-    <div className="auth-layout" style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem' }}>
-        <div className="card auth-card">
-          <h2 style={{ textAlign: 'center', marginBottom: '2rem' }}>Complete Your Setup</h2>
+    <div className="auth-split-layout">
+      <div className="auth-split-left">
+        <div className="auth-split-left-content">
+          <h1>Streamline your supermarket operations</h1>
+          <p>Join StockSync to manage inventory, track vendors, and sync stock across multiple branches seamlessly.</p>
+        </div>
+        <img src="/auth-mockup.png" alt="StockSync Dashboard" className="auth-mockup-img" />
+      </div>
+      
+      <div className="auth-split-right" style={{ position: 'relative' }}>
+        <div className="auth-split-form-container">
+          <h2>Complete Your Setup</h2>
           
           {error && <div className="alert alert-error">{error}</div>}
           
@@ -101,11 +109,11 @@ const AcceptInvite = () => {
 
           {inviteData && (
             <form onSubmit={handleSubmit}>
-              <div className="form-group">
-                <label>Email Address</label>
+              <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+                <label className="auth-label">Email</label>
                 <input 
                   type="email" 
-                  className="form-control" 
+                  className="form-control auth-input" 
                   value={inviteData.email} 
                   disabled 
                   style={{ background: '#f8f9fa', color: '#6c757d' }}
@@ -115,12 +123,12 @@ const AcceptInvite = () => {
                 </small>
               </div>
 
-              <div className="form-group">
-                <label htmlFor="name">Full Name</label>
+              <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+                <label htmlFor="name" className="auth-label">Name</label>
                 <input 
                   type="text" 
                   id="name"
-                  className="form-control" 
+                  className="form-control auth-input" 
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. John Doe"
@@ -128,8 +136,8 @@ const AcceptInvite = () => {
                 />
               </div>
 
-              <div className="form-group">
-                <label>Create a Password</label>
+              <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+                <label className="auth-label">Create a Password</label>
                 <PasswordInput 
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -151,7 +159,7 @@ const AcceptInvite = () => {
                 </label>
               </div>
 
-              <button type="submit" className="btn" style={{ width: '100%', marginTop: '1.5rem', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={submitting || !termsAccepted}>
+              <button type="submit" className="btn" style={{ width: '100%', padding: '0.85rem', marginTop: '1.5rem', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={submitting || !termsAccepted}>
                 {submitting ? (
                   <><span className="spinner"></span> Setting up account...</>
                 ) : (
@@ -162,7 +170,6 @@ const AcceptInvite = () => {
           )}
         </div>
       </div>
-      <Footer />
     </div>
   );
 };

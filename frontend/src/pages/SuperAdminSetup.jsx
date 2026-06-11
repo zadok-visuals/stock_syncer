@@ -81,8 +81,17 @@ const SuperAdminSetup = () => {
   }
 
   return (
-    <div className="auth-layout">
-      <div className="card auth-card">
+    <div className="auth-split-layout">
+      <div className="auth-split-left">
+        <div className="auth-split-left-content">
+          <h1>Streamline your supermarket operations</h1>
+          <p>Join StockSync to manage inventory, track vendors, and sync stock across multiple branches seamlessly.</p>
+        </div>
+        <img src="/auth-mockup.png" alt="StockSync Dashboard" className="auth-mockup-img" />
+      </div>
+      
+      <div className="auth-split-right" style={{ position: 'relative' }}>
+        <div className="auth-split-form-container">
         <h2 style={{ textAlign: 'center', marginBottom: '1rem' }}>Initial Platform Setup</h2>
         <p style={{ textAlign: 'center', color: 'var(--text-muted)', marginBottom: '2rem', fontSize: '0.9rem' }}>
           Create the master account to manage all tenants and platform settings.
@@ -91,18 +100,18 @@ const SuperAdminSetup = () => {
         {error && <div className="alert alert-error">{error}</div>}
         
         <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label>Full Name</label>
-            <input type="text" className="form-control" value={name} onChange={e => setName(e.target.value)} required />
+          <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+            <label className="auth-label">Full Name</label>
+            <input type="text" className="form-control auth-input" value={name} onChange={e => setName(e.target.value)} required />
           </div>
 
-          <div className="form-group">
-            <label>Master Email</label>
-            <input type="email" className="form-control" value={email} onChange={e => setEmail(e.target.value)} required />
+          <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+            <label className="auth-label">Master Email</label>
+            <input type="email" className="form-control auth-input" value={email} onChange={e => setEmail(e.target.value)} required />
           </div>
           
-          <div className="form-group">
-            <label>Secure Password</label>
+          <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+            <label className="auth-label">Secure Password</label>
             <PasswordInput 
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -124,7 +133,7 @@ const SuperAdminSetup = () => {
             </label>
           </div>
           
-          <button type="submit" className="btn" style={{ width: '100%', marginTop: '1rem', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={loading || !termsAccepted}>
+          <button type="submit" className="btn" style={{ width: '100%', padding: '0.85rem', marginTop: '1rem', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={loading || !termsAccepted}>
             {loading ? (
               <><span className="spinner"></span> Setting up...</>
             ) : (
@@ -132,6 +141,7 @@ const SuperAdminSetup = () => {
             )}
           </button>
         </form>
+        </div>
       </div>
     </div>
   );
