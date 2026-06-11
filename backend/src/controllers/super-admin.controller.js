@@ -89,12 +89,21 @@ exports.createAdmin = async (req, res) => {
 
 exports.deactivateTenant = async (req, res) => {
     try {
-        const { tenantId } = req.params;
-        await db.query("UPDATE tenants SET subscription_status = 'suspended' WHERE tenant_id = $1", [tenantId]);
+        await db.query("UPDATE tenants SET subscription_status = 'suspended' WHERE tenant_id = $1", [req.params.tenantId]);
         res.json({ message: 'Tenant deactivated successfully' });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to deactivate tenant' });
+    }
+};
+
+exports.activateTenant = async (req, res) => {
+    try {
+        await db.query("UPDATE tenants SET subscription_status = 'active' WHERE tenant_id = $1", [req.params.tenantId]);
+        res.json({ message: 'Tenant activated successfully' });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to activate tenant' });
     }
 };
 

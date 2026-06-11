@@ -54,6 +54,17 @@ const SuperAdminHome = () => {
     }
   };
 
+  const handleActivate = async (tenantId) => {
+    if(window.confirm('Activate this tenant?')) {
+      try {
+        await api.put(`/super-admin/tenants/${tenantId}/activate`);
+        fetchTenants();
+      } catch (err) {
+        alert('Failed to activate');
+      }
+    }
+  };
+
   const handleFreeTrial = async (tenantId) => {
     try {
       await api.post(`/super-admin/tenants/${tenantId}/trial`);
@@ -106,9 +117,13 @@ const SuperAdminHome = () => {
                   <button className="btn" style={{ background: 'var(--primary-light)', color: 'white' }} onClick={() => handleFreeTrial(t.tenant_id)}>
                     <Gift size={16} /> Trial
                   </button>
-                  {t.subscription_status === 'active' && (
+                  {t.subscription_status === 'active' ? (
                     <button className="btn btn-danger" onClick={() => handleDeactivate(t.tenant_id)}>
                       <Ban size={16} /> Suspend
+                    </button>
+                  ) : (
+                    <button className="btn btn-success" style={{ background: 'var(--success)', color: 'white' }} onClick={() => handleActivate(t.tenant_id)}>
+                      Activate
                     </button>
                   )}
                 </td>
