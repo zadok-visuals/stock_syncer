@@ -85,6 +85,7 @@ const Register = () => {
               className="form-control auth-input" 
               value={name}
               onChange={(e) => setName(e.target.value)}
+              placeholder="Enter your full name"
               required 
             />
           </div>
@@ -97,6 +98,7 @@ const Register = () => {
               className="form-control auth-input" 
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              placeholder="Enter your email address"
               required 
             />
           </div>
@@ -144,17 +146,16 @@ const Register = () => {
               To register as a Vendor, you must first be invited by a supermarket. Use the same email address that the supermarket used to invite you.
             </div>
           )}
-          <div className="form-group" style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', marginTop: '1.5rem', background: 'var(--bg-light)', padding: '1rem', borderRadius: '8px' }}>
+          <div className="auth-terms-row">
             <input 
               type="checkbox" 
               id="terms" 
               checked={termsAccepted}
               onChange={(e) => setTermsAccepted(e.target.checked)}
               required
-              style={{ marginTop: '0.25rem' }}
             />
-            <label htmlFor="terms" style={{ margin: 0, fontWeight: 'normal', fontSize: '0.9rem', lineHeight: '1.4' }}>
-              I have read and agree to the <a href="/terms-of-service" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>Terms of Service</a> and <a href="/privacy-policy" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>Privacy Policy</a>.
+            <label htmlFor="terms" className="auth-terms-label">
+              I have read and agree to the <a href="/terms-of-service" target="_blank" rel="noreferrer">Terms of Service</a> and <a href="/privacy-policy" target="_blank" rel="noreferrer">Privacy Policy</a>.
             </label>
           </div>
           

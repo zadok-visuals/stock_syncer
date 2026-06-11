@@ -72,56 +72,64 @@ a:hover { text-decoration: underline; }
 
 .auth-split-left {
   flex: 1;
+  min-width: 0;
   background-color: var(--primary);
   color: white;
   display: flex;
   flex-direction: column;
-  padding: 4rem;
-  position: relative;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 3rem 2rem 0;
   overflow: hidden;
 }
 
 .auth-split-left-content {
-  max-width: 500px;
-  z-index: 2;
+  width: 100%;
+  max-width: 480px;
+  text-align: center;
+  margin-bottom: 2.5rem;
+  flex-shrink: 0;
 }
 
 .auth-split-left-content h1 {
-  font-size: 2.5rem;
+  font-size: 2.2rem;
   font-weight: 800;
   margin-bottom: 1rem;
   line-height: 1.2;
 }
 
 .auth-split-left-content p {
-  font-size: 1.1rem;
+  font-size: 1rem;
   opacity: 0.9;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 .auth-mockup-img {
-  position: absolute;
-  bottom: -50px;
-  right: -50px;
-  width: 120%;
-  max-width: 800px;
-  border-radius: 12px;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
-  z-index: 1;
+  width: 95%;
+  max-width: 600px;
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.3);
+  display: block;
+  margin-top: auto;
+  flex-shrink: 0;
+  align-self: center;
 }
 
 .auth-split-right {
   flex: 1;
+  min-width: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2rem;
+  flex-direction: column;
+  overflow-y: auto;
   background-color: var(--surface);
+  /* On mobile this becomes the full screen */
 }
 
 .auth-split-form-container {
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
+  margin: auto;
+  padding: 3rem 2.5rem;
 }
 
 .auth-split-form-container h2 {
@@ -132,32 +140,99 @@ a:hover { text-decoration: underline; }
 }
 
 .auth-input {
-  background-color: #f9fafb;
-  border: 1px solid transparent;
+  width: 100%;
+  background-color: #f4f5f7;
+  border: 1.5px solid #e5e7eb;
   border-radius: 8px;
-  padding: 0.85rem 1rem;
-  font-size: 1rem;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  padding: 0.8rem 1rem;
+  font-size: 0.95rem;
+  color: var(--text);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
 .auth-input:focus {
   background-color: #ffffff;
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+  box-shadow: 0 0 0 3px rgba(99, 60, 180, 0.12);
   outline: none;
 }
 
 .auth-label {
-  font-size: 0.85rem;
+  display: block;
+  font-size: 0.82rem;
   font-weight: 600;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.45rem;
   color: var(--text);
-  opacity: 0.8;
+  opacity: 0.75;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+/* Terms row — checkbox stays inline with text */
+.auth-terms-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  margin-top: 1.5rem;
+  padding: 0.9rem 1rem;
+  background: #f4f5f7;
+  border: 1.5px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.auth-terms-row input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.15rem;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.auth-terms-label {
+  margin: 0;
+  font-weight: 400;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.auth-terms-label a {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* Placeholder colour */
+.auth-input::placeholder {
+  color: #a0aec0;
+  font-size: 0.9rem;
+}
+
+/* Fix disabled button to still show brand colour */
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Subtle dot-grid pattern on the right (white) panel */
+.auth-split-right {
+  background-color: #ffffff;
+  background-image: radial-gradient(circle, #d1d5db 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
 @media (max-width: 900px) {
+  .auth-split-layout {
+    flex-direction: column;
+  }
   .auth-split-left {
     display: none;
+  }
+  .auth-split-right {
+    min-height: 100vh;
+  }
+  .auth-split-form-container {
+    padding: 2.5rem 1.5rem;
   }
 }
 

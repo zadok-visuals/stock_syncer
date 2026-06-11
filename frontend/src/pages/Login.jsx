@@ -31,7 +31,7 @@ const Login = () => {
     <div className="auth-split-layout">
       <div className="auth-split-left">
         <div className="auth-split-left-content">
-          <h1>Streamline your supermarket operations</h1>
+          <h1 className="text-white">Streamline your supermarket operations</h1>
           <p>Join StockSync to manage inventory, track vendors, and sync stock across multiple branches seamlessly.</p>
         </div>
         <img src="/auth-mockup.png" alt="StockSync Dashboard" className="auth-mockup-img" />
