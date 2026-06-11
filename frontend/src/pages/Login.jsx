@@ -1,6 +1,7 @@
 import React, { useState, useContext } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
+import PasswordInput from '../components/PasswordInput';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -48,13 +49,10 @@ const Login = () => {
           
           <div className="form-group">
             <label htmlFor="password">Password</label>
-            <input 
-              type="password" 
-              id="password"
-              className="form-control" 
+            <PasswordInput 
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              required 
+              showStrength={false}
             />
           </div>
           
