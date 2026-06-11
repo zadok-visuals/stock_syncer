@@ -148,8 +148,12 @@ const AcceptInvite = () => {
                 </label>
               </div>
 
-              <button type="submit" className="btn" style={{ width: '100%', marginTop: '1.5rem' }} disabled={submitting || !termsAccepted}>
-                {submitting ? 'Creating Account...' : 'Complete Setup'}
+              <button type="submit" className="btn" style={{ width: '100%', marginTop: '1.5rem', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={submitting || !termsAccepted}>
+                {submitting ? (
+                  <><span className="spinner"></span> Setting up account...</>
+                ) : (
+                  'Complete Setup'
+                )}
               </button>
             </form>
           )}

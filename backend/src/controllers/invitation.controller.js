@@ -72,6 +72,14 @@ exports.acceptInvite = async (req, res) => {
     } catch (err) {
         await db.query('ROLLBACK');
         console.error(err);
-        res.status(400).json({ error: err.message || 'Failed to accept invite' });
+        
+        let errorMessage = err.message || 'Failed to accept invite';
+        
+        // Translate Postgres unique constraint violation into a friendly message
+        if (err.code === '23505' && err.constraint === 'users_email_key') {
+            errorMessage = 'An account with this email address already exists. Please log in instead.';
+        }
+
+        res.status(400).json({ error: errorMessage });
     }
 };
