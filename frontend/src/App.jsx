@@ -15,6 +15,15 @@ import AlertCentre from './pages/admin/AlertCentre';
 // Staff Pages
 import StockUpdate from './pages/staff/StockUpdate';
 
+// Vendor Pages
+import VendorHome from './pages/vendor/VendorHome';
+import VendorStock from './pages/vendor/VendorStock';
+import VendorAlerts from './pages/vendor/VendorAlerts';
+import VendorBilling from './pages/vendor/VendorBilling';
+
+// Super Admin Pages
+import SuperAdminHome from './pages/superadmin/SuperAdminHome';
+
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { user } = useContext(AuthContext);
   if (!user) return <Navigate to="/login" />;
@@ -42,6 +51,26 @@ const DashboardRouter = () => {
     return (
       <Routes>
         <Route path="/" element={<StockUpdate />} />
+      </Routes>
+    );
+  }
+
+  if (user.role === 'VENDOR') {
+    return (
+      <Routes>
+        <Route path="/" element={<VendorHome />} />
+        <Route path="stock" element={<VendorStock />} />
+        <Route path="alerts" element={<VendorAlerts />} />
+        <Route path="billing" element={<VendorBilling />} />
+      </Routes>
+    );
+  }
+
+  if (user.role === 'SUPER_ADMIN') {
+    return (
+      <Routes>
+        <Route path="/" element={<SuperAdminHome />} />
+        {/* Billing can be added here if needed */}
       </Routes>
     );
   }

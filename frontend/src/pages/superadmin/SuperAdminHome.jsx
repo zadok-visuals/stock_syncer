@@ -1,0 +1,134 @@
+import React, { useEffect, useState } from 'react';
+import { Plus, Ban, Gift } from 'lucide-react';
+import api from '../../utils/api';
+
+const SuperAdminHome = () => {
+  const [tenants, setTenants] = useState([]);
+  const [showModal, setShowModal] = useState(false);
+  const [formData, setFormData] = useState({ name: '', address: '', admin_name: '', admin_email: '' });
+
+  const fetchTenants = () => {
+    api.get('/super-admin/tenants').then(res => setTenants(res.data)).catch(console.error);
+  };
+
+  useEffect(() => {
+    fetchTenants();
+  }, []);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post('/super-admin/tenants', formData);
+      setShowModal(false);
+      setFormData({ name: '', address: '', admin_name: '', admin_email: '' });
+      fetchTenants();
+      alert('Tenant created and admin invited!');
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to create tenant');
+    }
+  };
+
+  const handleDeactivate = async (tenantId) => {
+    if(window.confirm('Suspend this tenant?')) {
+      try {
+        await api.put(`/super-admin/tenants/${tenantId}/deactivate`);
+        fetchTenants();
+      } catch (err) {
+        alert('Failed to suspend');
+      }
+    }
+  };
+
+  const handleFreeTrial = async (tenantId) => {
+    try {
+      await api.post(`/super-admin/tenants/${tenantId}/trial`);
+      fetchTenants();
+      alert('14-day free trial applied!');
+    } catch (err) {
+      alert('Failed to apply free trial');
+    }
+  };
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+        <h1>Super Admin Dashboard</h1>
+        <button className="btn" onClick={() => setShowModal(true)}>
+          <Plus size={18} /> New Tenant
+        </button>
+      </div>
+
+      <div className="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Supermarket Name</th>
+              <th>Status</th>
+              <th>Vendors</th>
+              <th>Products</th>
+              <th>Joined Date</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tenants.map(t => (
+              <tr key={t.tenant_id}>
+                <td>{t.name}</td>
+                <td>
+                  <span className={`status-badge ${t.subscription_status === 'active' ? 'status-ok' : 'status-critical'}`}>
+                    {t.subscription_status}
+                  </span>
+                </td>
+                <td>{t.vendor_count}</td>
+                <td>{t.product_count}</td>
+                <td>{new Date(t.created_at).toLocaleDateString()}</td>
+                <td style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button className="btn" style={{ background: 'var(--primary-light)', color: 'white' }} onClick={() => handleFreeTrial(t.tenant_id)}>
+                    <Gift size={16} /> Trial
+                  </button>
+                  {t.subscription_status === 'active' && (
+                    <button className="btn btn-danger" onClick={() => handleDeactivate(t.tenant_id)}>
+                      <Ban size={16} /> Suspend
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {showModal && (
+        <div className="modal-overlay">
+          <div className="modal-content">
+            <div className="modal-header">
+              <h2>Add Supermarket Tenant</h2>
+              <button className="modal-close" onClick={() => setShowModal(false)}>&times;</button>
+            </div>
+            <form onSubmit={handleSubmit}>
+              <div className="form-group">
+                <label>Supermarket Name</label>
+                <input required className="form-control" type="text" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} />
+              </div>
+              <div className="form-group">
+                <label>Address</label>
+                <input required className="form-control" type="text" value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} />
+              </div>
+              <div className="form-group">
+                <label>Admin Name</label>
+                <input required className="form-control" type="text" value={formData.admin_name} onChange={e => setFormData({...formData, admin_name: e.target.value})} />
+              </div>
+              <div className="form-group">
+                <label>Admin Email</label>
+                <input required className="form-control" type="email" value={formData.admin_email} onChange={e => setFormData({...formData, admin_email: e.target.value})} />
+              </div>
+              <button type="submit" className="btn" style={{ width: '100%' }}>Create & Send Invite</button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default SuperAdminHome;

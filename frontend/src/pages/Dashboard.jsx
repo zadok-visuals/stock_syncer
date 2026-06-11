@@ -62,6 +62,46 @@ const Dashboard = () => {
                                 </Link>
                             </li>
                         )}
+
+                        {user.role === 'VENDOR' && (
+                            <>
+                                <li>
+                                    <Link to="/dashboard" className={isActive('/dashboard')}>
+                                        <LayoutDashboard size={20} /> Vendor Home
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link to="/dashboard/stock" className={isActive('/dashboard/stock')}>
+                                        <Package size={20} /> Global Stock
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link to="/dashboard/alerts" className={isActive('/dashboard/alerts')}>
+                                        <Bell size={20} /> Alert Centre
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link to="/dashboard/billing" className={isActive('/dashboard/billing')}>
+                                        <Users size={20} /> Billing & Account
+                                    </Link>
+                                </li>
+                            </>
+                        )}
+
+                        {user.role === 'SUPER_ADMIN' && (
+                            <>
+                                <li>
+                                    <Link to="/dashboard" className={isActive('/dashboard')}>
+                                        <LayoutDashboard size={20} /> Super Admin Home
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link to="/dashboard/billing" className={isActive('/dashboard/billing')}>
+                                        <Users size={20} /> Platform Billing
+                                    </Link>
+                                </li>
+                            </>
+                        )}
                         
                         <li>
                             <button onClick={handleLogout} style={{ marginTop: 'auto' }}>

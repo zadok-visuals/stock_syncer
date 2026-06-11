@@ -1,5 +1,5 @@
 -- Drop everything to allow clean re-runs
-DROP FUNCTION IF EXISTS fn_check_stock_and_alert;
+DROP FUNCTION IF EXISTS fn_check_stock_and_alert CASCADE;
 DROP VIEW IF EXISTS v_stock_status;
 
 DROP TABLE IF EXISTS subscriptions CASCADE;

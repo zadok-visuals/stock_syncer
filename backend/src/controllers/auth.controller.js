@@ -26,9 +26,19 @@ exports.register = async (req, res) => {
 
         const hashedPassword = await bcrypt.hash(password, 10);
 
+        let vendorId = null;
+        if (role === 'VENDOR') {
+            const vendorCheck = await db.query('SELECT vendor_id FROM vendors WHERE email = $1', [email]);
+            if (vendorCheck.rows.length > 0) {
+                vendorId = vendorCheck.rows[0].vendor_id;
+            } else {
+                return res.status(400).json({ error: 'No vendor profile found for this email. Ask a supermarket to invite you first.' });
+            }
+        }
+
         const result = await db.query(
-            'INSERT INTO users (email, name, password, role, tenant_id) VALUES ($1, $2, $3, $4, $5) RETURNING id, email, name, role',
-            [email, name, hashedPassword, role, tenantId || null]
+            'INSERT INTO users (email, name, password, role, tenant_id, vendor_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, email, name, role',
+            [email, name, hashedPassword, role, tenantId || null, vendorId]
         );
 
         res.status(201).json({ message: 'User registered successfully', user: result.rows[0] });
@@ -76,7 +86,7 @@ exports.login = async (req, res) => {
         await db.query('UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = $1', [user.id]);
 
         const token = jwt.sign(
-            { id: user.id, role: user.role, tenantId: user.tenant_id },
+            { id: user.id, role: user.role, tenantId: user.tenant_id, vendorId: user.vendor_id },
             JWT_SECRET,
             { expiresIn: '1d' }
         );
@@ -89,7 +99,8 @@ exports.login = async (req, res) => {
                 email: user.email,
                 name: user.name,
                 role: user.role,
-                tenantId: user.tenant_id
+                tenantId: user.tenant_id,
+                vendorId: user.vendor_id
             }
         });
     } catch (err) {
