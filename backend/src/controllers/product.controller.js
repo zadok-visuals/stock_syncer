@@ -207,7 +207,7 @@ exports.bulkUpload = async (req, res) => {
                         } else {
                             // Create new vendor
                             const vendorRes = await db.query(
-                                "INSERT INTO vendors (company_name, status, subscription_tier) VALUES ($1, 'pending_invite', 'starter') RETURNING vendor_id",
+                                "INSERT INTO vendors (company_name, email, status, subscription_tier) VALUES ($1, '', 'pending_invite', 'starter') RETURNING vendor_id",
                                 [vendorName]
                             );
                             vendorId = vendorRes.rows[0].vendor_id;
