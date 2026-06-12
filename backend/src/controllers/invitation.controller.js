@@ -53,8 +53,40 @@ exports.acceptInvite = async (req, res) => {
 
         let vendorId = null;
         if (invite.role === 'VENDOR') {
-            const vendorResult = await db.query('SELECT vendor_id FROM vendors WHERE email = $1', [invite.email]);
-            if (vendorResult.rows.length > 0) vendorId = vendorResult.rows[0].vendor_id;
+            const vendorResult = await db.query('SELECT vendor_id, company_name FROM vendors WHERE email = $1', [invite.email]);
+            if (vendorResult.rows.length > 0) {
+                vendorId = vendorResult.rows[0].vendor_id;
+                const companyName = vendorResult.rows[0].company_name;
+
+                // Mark vendor as active
+                await db.query(
+                    "UPDATE vendors SET status = 'active', contact_name = COALESCE(contact_name, $1) WHERE vendor_id = $2",
+                    [name, vendorId]
+                );
+
+                await db.query(
+                    "UPDATE vendor_tenants SET status = 'active' WHERE vendor_id = $1 AND tenant_id = $2",
+                    [vendorId, invite.tenant_id]
+                );
+
+                // Find Supermarket Admin for this tenant
+                const adminRes = await db.query(
+                    "SELECT email FROM users WHERE tenant_id = $1 AND role = 'SUPERMARKET_ADMIN' LIMIT 1",
+                    [invite.tenant_id]
+                );
+                
+                if (adminRes.rows.length > 0) {
+                    const adminEmail = adminRes.rows[0].email;
+                    // Mock Email Send
+                    console.log(`\n========================================`);
+                    console.log(`MOCK EMAIL: A vendor has joined StockSync`);
+                    console.log(`To: ${adminEmail}`);
+                    console.log(`Subject: A vendor has joined StockSync`);
+                    console.log(`Body: ${companyName} has accepted your invitation and joined StockSync. They can now monitor their product stock levels on your portal.\n`);
+                    console.log(`Vendor: ${companyName}\nContact: ${name}\nEmail: ${invite.email}`);
+                    console.log(`========================================\n`);
+                }
+            }
         }
 
         // Create user — status='active' is explicitly set so the account is immediately visible

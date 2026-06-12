@@ -138,25 +138,115 @@ exports.bulkUpload = async (req, res) => {
         parse(csvData, { columns: true, skip_empty_lines: true }, async (err, records) => {
             if (err) return res.status(400).json({ error: 'Failed to parse CSV' });
 
+            if (records.length === 0) {
+                return res.status(400).json({ error: 'No valid products found in this file. Please check the format and try again.' });
+            }
+
             try {
                 await db.query('BEGIN');
-                for (const row of records) {
-                    // row expects: vendor_id, name, sku, category, unit, threshold
-                    // Basic validation
-                    if (!row.vendor_id || !row.name) continue; 
+                
+                let processedRows = 0;
+                let successCount = 0;
+                let skippedRows = [];
+                let newVendors = [];
+                let existingVendors = [];
+                
+                for (let i = 0; i < records.length; i++) {
+                    const row = records[i];
+                    processedRows++;
                     
+                    const productName = row.name ? row.name.trim() : null;
+                    const vendorName = row.vendor_name ? row.vendor_name.trim() : null;
+                    let threshold = parseInt(row.threshold, 10);
+                    
+                    if (!productName) {
+                        skippedRows.push(`Row ${i+1}: Missing product name — skipped`);
+                        continue;
+                    }
+                    if (!vendorName) {
+                        skippedRows.push(`Row ${i+1}: Missing vendor name — skipped`);
+                        continue;
+                    }
+                    
+                    if (isNaN(threshold)) {
+                        threshold = 10;
+                        // Don't skip, just report it defaulted
+                        skippedRows.push(`Row ${i+1}: Threshold missing or invalid — defaulted to 10`);
+                    }
+
+                    // Duplicate check
+                    const dupCheck = await db.query(
+                        'SELECT product_id FROM products WHERE tenant_id = $1 AND LOWER(name) = LOWER($2)',
+                        [tenantId, productName]
+                    );
+                    if (dupCheck.rows.length > 0) {
+                        skippedRows.push(`Row ${i+1}: Product ${productName} already exists — skipped to avoid duplicate`);
+                        continue;
+                    }
+                    
+                    // Vendor check
+                    let vendorId = null;
+                    const vendorCheck = await db.query(
+                        `SELECT v.vendor_id, v.company_name 
+                         FROM vendors v 
+                         JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id 
+                         WHERE LOWER(v.company_name) = LOWER($1) AND vt.tenant_id = $2`,
+                        [vendorName, tenantId]
+                    );
+                    
+                    if (vendorCheck.rows.length > 0) {
+                        vendorId = vendorCheck.rows[0].vendor_id;
+                        if (!existingVendors.includes(vendorCheck.rows[0].company_name)) {
+                            existingVendors.push(vendorCheck.rows[0].company_name);
+                        }
+                    } else {
+                        // Check if we already auto-created this vendor in THIS loop
+                        const newVendorMatch = newVendors.find(v => v.company_name.toLowerCase() === vendorName.toLowerCase());
+                        if (newVendorMatch) {
+                            vendorId = newVendorMatch.vendor_id;
+                        } else {
+                            // Create new vendor
+                            const vendorRes = await db.query(
+                                "INSERT INTO vendors (company_name, status, subscription_tier) VALUES ($1, 'pending_invite', 'starter') RETURNING vendor_id",
+                                [vendorName]
+                            );
+                            vendorId = vendorRes.rows[0].vendor_id;
+                            
+                            await db.query(
+                                "INSERT INTO vendor_tenants (vendor_id, tenant_id, status) VALUES ($1, $2, 'pending_invite')",
+                                [vendorId, tenantId]
+                            );
+                            
+                            newVendors.push({ vendor_id: vendorId, company_name: vendorName });
+                        }
+                    }
+                    
+                    // Add product
                     const pRes = await db.query(
                         'INSERT INTO products (tenant_id, vendor_id, name, sku, category, unit, threshold) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING product_id',
-                        [tenantId, row.vendor_id, row.name, row.sku, row.category, row.unit, row.threshold || 10]
+                        [tenantId, vendorId, productName, row.sku, row.category, row.unit, threshold]
                     );
 
                     await db.query(
                         'INSERT INTO stock_levels (product_id, tenant_id, quantity, updated_by) VALUES ($1, $2, 0, $3)',
                         [pRes.rows[0].product_id, tenantId, req.user.id]
                     );
+                    
+                    successCount++;
                 }
+                
                 await db.query('COMMIT');
-                res.json({ message: `Successfully uploaded ${records.length} products` });
+                
+                res.json({ 
+                    message: `Successfully processed ${processedRows} rows`,
+                    summary: {
+                        processedRows,
+                        successCount,
+                        skippedRows,
+                        newVendors,
+                        existingVendors
+                    }
+                });
             } catch (innerErr) {
                 await db.query('ROLLBACK');
                 console.error(innerErr);

@@ -122,8 +122,8 @@ exports.login = async (req, res) => {
             return res.status(401).json({ error: 'Invalid credentials' });
         }
 
-        // Successful login, reset attempts
-        await db.query('UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = $1', [user.id]);
+        // Successful login, reset attempts and update last_login
+        await db.query('UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_login = NOW() WHERE id = $1', [user.id]);
 
         const token = jwt.sign(
             { id: user.id, role: user.role, tenantId: user.tenant_id, vendorId: user.vendor_id },

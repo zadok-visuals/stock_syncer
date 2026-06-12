@@ -1,4 +1,6 @@
 const db = require('../db/pool');
+const crypto = require('crypto');
+const { queueInvitationEmail } = require('../jobs/email.queue');
 
 exports.getVendors = async (req, res) => {
     try {
@@ -6,10 +8,13 @@ exports.getVendors = async (req, res) => {
         
         const query = `
             SELECT v.*, vt.status as link_status, 
-                   (SELECT COUNT(*) FROM products p WHERE p.vendor_id = v.vendor_id AND p.tenant_id = $1) as products_count
+                   (SELECT COUNT(*) FROM products p WHERE p.vendor_id = v.vendor_id AND p.tenant_id = $1) as products_count,
+                   (SELECT created_at FROM users u WHERE u.vendor_id = v.vendor_id ORDER BY created_at DESC LIMIT 1) as joined_date,
+                   (SELECT last_login FROM users u WHERE u.vendor_id = v.vendor_id ORDER BY last_login DESC LIMIT 1) as last_login
             FROM vendors v
             JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id
             WHERE vt.tenant_id = $1
+            ORDER BY v.created_at DESC
         `;
         
         const result = await db.query(query, [tenantId]);
@@ -25,24 +30,25 @@ exports.addVendor = async (req, res) => {
         const { tenantId } = req.user;
         const { company_name, contact_name, email, phone } = req.body;
 
+        if (!email) {
+            return res.status(400).json({ error: 'Email is required' });
+        }
+
         await db.query('BEGIN');
 
         // 1. Create vendor
         const vendorResult = await db.query(
-            'INSERT INTO vendors (company_name, contact_name, email, phone) VALUES ($1, $2, $3, $4) RETURNING vendor_id',
+            "INSERT INTO vendors (company_name, contact_name, email, phone, status, subscription_tier) VALUES ($1, $2, $3, $4, 'invited', 'starter') RETURNING vendor_id",
             [company_name, contact_name, email, phone]
         );
         const vendorId = vendorResult.rows[0].vendor_id;
 
         // 2. Link to tenant
         await db.query(
-            'INSERT INTO vendor_tenants (vendor_id, tenant_id) VALUES ($1, $2)',
+            "INSERT INTO vendor_tenants (vendor_id, tenant_id, status) VALUES ($1, $2, 'invited')",
             [vendorId, tenantId]
         );
 
-        const crypto = require('crypto');
-        const { queueInvitationEmail } = require('../jobs/email.queue');
-        
         const token = crypto.randomBytes(32).toString('hex');
         const expiresAt = new Date();
         expiresAt.setHours(expiresAt.getHours() + 72); // 72 hours
@@ -80,10 +86,9 @@ exports.resendInvite = async (req, res) => {
         if (vendorCheck.rows.length === 0) return res.status(404).json({ error: 'Vendor not found' });
         
         const email = vendorCheck.rows[0].email;
-
-        const crypto = require('crypto');
-        const { queueInvitationEmail } = require('../jobs/email.queue');
         
+        if (!email) return res.status(400).json({ error: 'Vendor does not have an email address' });
+
         const token = crypto.randomBytes(32).toString('hex');
         const expiresAt = new Date();
         expiresAt.setHours(expiresAt.getHours() + 72);
@@ -115,10 +120,125 @@ exports.suspendVendor = async (req, res) => {
             "UPDATE vendor_tenants SET status = 'suspended' WHERE vendor_id = $1 AND tenant_id = $2",
             [vendorId, tenantId]
         );
+        
+        await db.query(
+            "UPDATE vendors SET status = 'suspended' WHERE vendor_id = $1",
+            [vendorId]
+        );
 
         res.json({ message: 'Vendor suspended successfully' });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to suspend vendor' });
+    }
+};
+
+exports.updateEmailAndInvite = async (req, res) => {
+    try {
+        const { tenantId } = req.user;
+        const { vendorId } = req.params;
+        const { email, contact_name, phone, sendInvite } = req.body;
+
+        if (!email) return res.status(400).json({ error: 'Email is required' });
+
+        await db.query('BEGIN');
+
+        // Check if vendor exists for tenant
+        const check = await db.query(
+            "SELECT v.vendor_id FROM vendors v JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id WHERE v.vendor_id = $1 AND vt.tenant_id = $2",
+            [vendorId, tenantId]
+        );
+        if (check.rows.length === 0) {
+             await db.query('ROLLBACK');
+             return res.status(404).json({ error: 'Vendor not found' });
+        }
+
+        const newStatus = sendInvite ? 'invited' : 'pending_invite';
+
+        await db.query(
+            "UPDATE vendors SET email = $1, contact_name = $2, phone = $3, status = $4 WHERE vendor_id = $5",
+            [email, contact_name || null, phone || null, newStatus, vendorId]
+        );
+        
+        await db.query(
+            "UPDATE vendor_tenants SET status = $1 WHERE vendor_id = $2 AND tenant_id = $3",
+            [newStatus, vendorId, tenantId]
+        );
+
+        if (sendInvite) {
+            const token = crypto.randomBytes(32).toString('hex');
+            const expiresAt = new Date();
+            expiresAt.setHours(expiresAt.getHours() + 72);
+
+            await db.query(
+                'INSERT INTO invitations (token, email, role, tenant_id, expires_at, name) VALUES ($1, $2, $3, $4, $5, $6)',
+                [token, email, 'VENDOR', tenantId, expiresAt, contact_name]
+            );
+
+            const tenantRes = await db.query('SELECT name FROM tenants WHERE tenant_id = $1', [tenantId]);
+            await queueInvitationEmail(email, 'VENDOR', token, tenantRes.rows[0].name);
+        }
+
+        await db.query('COMMIT');
+        res.json({ message: sendInvite ? 'Email updated and invite sent' : 'Email updated successfully' });
+    } catch (err) {
+        await db.query('ROLLBACK');
+        console.error(err);
+        res.status(500).json({ error: 'Failed to update email' });
+    }
+};
+
+exports.bulkInvite = async (req, res) => {
+    try {
+        const { tenantId } = req.user;
+        const { vendors } = req.body; // Array of { vendor_id, email, contact_name, phone }
+
+        if (!vendors || !Array.isArray(vendors) || vendors.length === 0) {
+            return res.status(400).json({ error: 'Invalid vendors data' });
+        }
+
+        await db.query('BEGIN');
+
+        const tenantRes = await db.query('SELECT name FROM tenants WHERE tenant_id = $1', [tenantId]);
+        const tenantName = tenantRes.rows[0].name;
+
+        for (const v of vendors) {
+            if (!v.email) continue; // skip if no email
+
+            // Verify
+            const check = await db.query(
+                "SELECT v.vendor_id FROM vendors v JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id WHERE v.vendor_id = $1 AND vt.tenant_id = $2",
+                [v.vendor_id, tenantId]
+            );
+            if (check.rows.length === 0) continue;
+
+            await db.query(
+                "UPDATE vendors SET email = $1, contact_name = $2, phone = $3, status = 'invited' WHERE vendor_id = $4",
+                [v.email, v.contact_name || null, v.phone || null, v.vendor_id]
+            );
+            
+            await db.query(
+                "UPDATE vendor_tenants SET status = 'invited' WHERE vendor_id = $1 AND tenant_id = $2",
+                [v.vendor_id, tenantId]
+            );
+
+            const token = crypto.randomBytes(32).toString('hex');
+            const expiresAt = new Date();
+            expiresAt.setHours(expiresAt.getHours() + 72);
+
+            await db.query(
+                'INSERT INTO invitations (token, email, role, tenant_id, expires_at, name) VALUES ($1, $2, $3, $4, $5, $6)',
+                [token, v.email, 'VENDOR', tenantId, expiresAt, v.contact_name]
+            );
+
+            await queueInvitationEmail(v.email, 'VENDOR', token, tenantName);
+        }
+
+        await db.query('COMMIT');
+        res.json({ message: 'Invites sent successfully' });
+    } catch (err) {
+        await db.query('ROLLBACK');
+        console.error(err);
+        res.status(500).json({ error: 'Failed to process bulk invites' });
     }
 };

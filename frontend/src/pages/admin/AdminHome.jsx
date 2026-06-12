@@ -1,15 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { getDashboardStats } from '../../utils/api';
+import { getDashboardStats, getVendors } from '../../utils/api';
 import { Package, Users, Bell, Activity } from 'lucide-react';
 
 const AdminHome = () => {
   const [stats, setStats] = useState(null);
   const [error, setError] = useState(null);
+  const [newVendors, setNewVendors] = useState([]);
+  const [dismissed, setDismissed] = useState([]);
 
   useEffect(() => {
     getDashboardStats()
       .then(setStats)
       .catch(err => setError(err.message));
+      
+    getVendors().then(vendors => {
+      const recent = vendors.filter(v => v.link_status === 'active' && v.joined_date && new Date() - new Date(v.joined_date) < 24 * 60 * 60 * 1000);
+      setNewVendors(recent);
+    }).catch(console.error);
   }, []);
 
   if (error) return <p style={{ color: 'red' }}>{error}</p>;
@@ -17,6 +24,13 @@ const AdminHome = () => {
 
   return (
     <div>
+      {newVendors.filter(v => !dismissed.includes(v.vendor_id)).map(v => (
+        <div key={v.vendor_id} style={{ background: '#dcfce7', color: '#166534', padding: '1rem', borderRadius: '8px', marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1px solid #bbf7d0' }}>
+          <span><strong>{v.company_name}</strong> has joined and is now active</span>
+          <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#166534', fontSize: '1.2rem' }} onClick={() => setDismissed([...dismissed, v.vendor_id])}>&times;</button>
+        </div>
+      ))}
+      
       <h1>Dashboard Home</h1>
       
       <div className="grid-cards">

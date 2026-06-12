@@ -1,17 +1,26 @@
 import React, { useEffect, useState } from 'react';
-import { getVendors, addVendor, suspendVendor, resendVendorInvite } from '../../utils/api';
-import { Plus, Ban, Mail } from 'lucide-react';
+import { getVendors, addVendor, suspendVendor, resendVendorInvite, updateVendorEmail } from '../../utils/api';
+import { Plus, Ban, Mail, RefreshCw, Eye } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 const VendorManagement = () => {
   const [vendors, setVendors] = useState([]);
   const [showModal, setShowModal] = useState(false);
+  const [showEmailModal, setShowEmailModal] = useState(null); // vendor id
   const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState({ company_name: '', contact_name: '', email: '', phone: '' });
+  const [emailData, setEmailData] = useState({ email: '', contact_name: '', phone: '' });
+  
+  const navigate = useNavigate();
 
   const fetchVendors = () => getVendors().then(setVendors).catch(console.error);
 
   useEffect(() => {
     fetchVendors();
+    // Setup window focus listener for non-cached feel
+    const onFocus = () => fetchVendors();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, []);
 
   const handleSubmit = async (e) => {
@@ -27,6 +36,26 @@ const VendorManagement = () => {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleEmailSubmit = async (e, sendInvite) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await updateVendorEmail(showEmailModal, { ...emailData, sendInvite });
+      setShowEmailModal(null);
+      setEmailData({ email: '', contact_name: '', phone: '' });
+      fetchVendors();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openEmailModal = (vendor) => {
+    setEmailData({ email: vendor.email || '', contact_name: vendor.contact_name || '', phone: vendor.phone || '' });
+    setShowEmailModal(vendor.vendor_id);
   };
 
   const handleSuspend = async (vendorId) => {
@@ -51,13 +80,29 @@ const VendorManagement = () => {
     }
   };
 
+  const getStatusBadge = (status) => {
+    switch(status) {
+      case 'pending_invite': return <span className="status-badge" style={{ backgroundColor: '#f3f4f6', color: '#374151' }}>Invite Pending</span>;
+      case 'invited': return <span className="status-badge" style={{ backgroundColor: '#fef3c7', color: '#92400e' }}>Invite Sent</span>;
+      case 'active': return <span className="status-badge status-ok">Active</span>;
+      case 'suspended': return <span className="status-badge status-critical">Suspended</span>;
+      case 'read_only': return <span className="status-badge" style={{ backgroundColor: '#ffedd5', color: '#c2410c' }}>Payment Overdue</span>;
+      default: return <span className="status-badge">{status}</span>;
+    }
+  };
+
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
         <h1>Vendor Management</h1>
-        <button className="btn" onClick={() => setShowModal(true)}>
-          <Plus size={18} /> Add Vendor
-        </button>
+        <div style={{ display: 'flex', gap: '1rem' }}>
+          <button className="btn btn-outline" onClick={fetchVendors}>
+            <RefreshCw size={18} /> Refresh
+          </button>
+          <button className="btn" onClick={() => setShowModal(true)}>
+            <Plus size={18} /> Add Vendor
+          </button>
+        </div>
       </div>
 
       <div className="table-container">
@@ -68,6 +113,8 @@ const VendorManagement = () => {
               <th>Contact Name</th>
               <th>Email</th>
               <th>Status</th>
+              <th>Joined</th>
+              <th>Last Login</th>
               <th>Products</th>
               <th>Actions</th>
             </tr>
@@ -76,20 +123,25 @@ const VendorManagement = () => {
             {vendors.map(v => (
               <tr key={v.vendor_id}>
                 <td data-label="Company">{v.company_name}</td>
-                <td data-label="Contact Name">{v.contact_name}</td>
-                <td data-label="Email">{v.email}</td>
-                <td data-label="Status">
-                  <span className={`status-badge ${v.link_status === 'active' ? 'status-ok' : 'status-critical'}`}>
-                    <span className="status-dot"></span>
-                    {v.link_status}
-                  </span>
-                </td>
+                <td data-label="Contact Name">{v.contact_name || '-'}</td>
+                <td data-label="Email">{v.email || '-'}</td>
+                <td data-label="Status">{getStatusBadge(v.link_status)}</td>
+                <td data-label="Joined">{v.joined_date ? new Date(v.joined_date).toLocaleDateString() : '-'}</td>
+                <td data-label="Last Login">{v.last_login ? new Date(v.last_login).toLocaleDateString() : '-'}</td>
                 <td data-label="Products">{v.products_count}</td>
                 <td data-label="Actions">
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    <button className="btn btn-outline" onClick={() => handleResend(v.vendor_id)} title="Resend Invite">
-                      <Mail size={16} />
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <button className="btn btn-outline" onClick={() => navigate('/admin/products')} title="View Products">
+                      <Eye size={16} />
                     </button>
+                    {v.link_status === 'pending_invite' && (
+                      <button className="btn" onClick={() => openEmailModal(v)}>Add Email & Invite</button>
+                    )}
+                    {v.link_status === 'invited' && (
+                      <button className="btn btn-outline" onClick={() => handleResend(v.vendor_id)} title="Resend Invite">
+                        <Mail size={16} />
+                      </button>
+                    )}
                     {v.link_status === 'active' && (
                       <button className="btn btn-danger" onClick={() => handleSuspend(v.vendor_id)} title="Suspend">
                         <Ban size={16} />
@@ -134,6 +186,39 @@ const VendorManagement = () => {
                   'Send Invite & Save'
                 )}
               </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showEmailModal && (
+        <div className="modal-overlay">
+          <div className="modal-content">
+            <div className="modal-header">
+              <h2>Add Email & Send Invite</h2>
+              <button className="modal-close" onClick={() => setShowEmailModal(null)}>&times;</button>
+            </div>
+            <form>
+              <div className="form-group">
+                <label>Contact Name</label>
+                <input className="form-control" type="text" value={emailData.contact_name} onChange={e => setEmailData({...emailData, contact_name: e.target.value})} />
+              </div>
+              <div className="form-group">
+                <label>Email Address *</label>
+                <input required className="form-control" type="email" value={emailData.email} onChange={e => setEmailData({...emailData, email: e.target.value})} />
+              </div>
+              <div className="form-group">
+                <label>Phone</label>
+                <input className="form-control" type="text" value={emailData.phone} onChange={e => setEmailData({...emailData, phone: e.target.value})} />
+              </div>
+              <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
+                <button type="button" className="btn btn-outline" style={{ flex: 1 }} disabled={saving} onClick={(e) => handleEmailSubmit(e, false)}>
+                  Save Without Sending
+                </button>
+                <button type="submit" className="btn" style={{ flex: 1 }} disabled={saving || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailData.email)} onClick={(e) => handleEmailSubmit(e, true)}>
+                  {saving ? 'Saving...' : 'Save & Send Invite'}
+                </button>
+              </div>
             </form>
           </div>
         </div>

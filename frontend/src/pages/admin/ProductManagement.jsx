@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { getProducts, addProduct, bulkUploadCSV, getVendors } from '../../utils/api';
-import { Upload, Plus } from 'lucide-react';
+import { getProducts, addProduct, bulkUploadCSV, getVendors, bulkInviteVendors } from '../../utils/api';
+import { Upload, Plus, Download } from 'lucide-react';
 
 const ProductManagement = () => {
   const [products, setProducts] = useState([]);
@@ -10,6 +10,10 @@ const ProductManagement = () => {
   const [uploading, setUploading] = useState(false);
   const [formData, setFormData] = useState({ name: '', sku: '', category: '', unit: '', vendor_id: '', threshold: 10 });
   const fileInputRef = useRef(null);
+
+  const [importSummary, setImportSummary] = useState(null);
+  const [newVendors, setNewVendors] = useState([]);
+  const [sendingInvites, setSendingInvites] = useState(false);
 
   const fetchInitialData = () => {
     getProducts().then(setProducts).catch(console.error);
@@ -40,14 +44,68 @@ const ProductManagement = () => {
     if (!file) return;
     setUploading(true);
     try {
-      await bulkUploadCSV(file);
-      alert('Upload successful');
+      const response = await bulkUploadCSV(file);
+      setImportSummary(response.summary);
+      if (response.summary.newVendors && response.summary.newVendors.length > 0) {
+        setNewVendors(response.summary.newVendors.map(v => ({
+           ...v, 
+           email: '', 
+           contact_name: '', 
+           phone: '', 
+           selected: true 
+        })));
+      }
       fetchInitialData();
     } catch (err) {
       alert(err.message);
     } finally {
       setUploading(false);
       e.target.value = null;
+    }
+  };
+
+  const downloadTemplate = () => {
+    const headers = "name,sku,category,unit,threshold,vendor_name\n";
+    const comments = "# vendor_name: Enter the vendor company name.\n# New vendors will be created automatically if they do not exist.\n# You can add their email and send their invite after the upload.\n";
+    const rows = "Apple,APP-01,Fruit,kg,20,Farm Fresh\nMilk,MLK-01,Dairy,L,15,Dairy Co\nBread,BRD-01,Bakery,loaf,10,Bakers Delight\n";
+    
+    const blob = new Blob([comments + headers + rows], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'product_import_template.csv';
+    a.click();
+    window.URL.revokeObjectURL(url);
+  };
+
+  const handleVendorFieldChange = (vendorId, field, value) => {
+    setNewVendors(prev => prev.map(v => v.vendor_id === vendorId ? { ...v, [field]: value } : v));
+  };
+
+  const validateEmails = () => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    for (const v of newVendors) {
+      if (v.selected && (!v.email || !emailRegex.test(v.email))) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const handleSendInvites = async () => {
+    const selectedVendors = newVendors.filter(v => v.selected);
+    if (selectedVendors.length === 0) return;
+    
+    setSendingInvites(true);
+    try {
+      await bulkInviteVendors(selectedVendors);
+      alert('Invitations sent successfully!');
+      setImportSummary(null);
+      setNewVendors([]);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSendingInvites(false);
     }
   };
 
@@ -63,8 +121,12 @@ const ProductManagement = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
         <h1>Product Management</h1>
         <div style={{ display: 'flex', gap: '1rem' }}>
-          <button className="btn" onClick={() => fileInputRef.current.click()}>
-            <Upload size={18} /> Bulk CSV Upload
+          <button className="btn btn-outline" onClick={downloadTemplate}>
+            <Download size={18} /> CSV Template
+          </button>
+          
+          <button className="btn" onClick={() => fileInputRef.current.click()} disabled={uploading}>
+            {uploading ? <span className="spinner"></span> : <Upload size={18} />} Bulk CSV Upload
           </button>
           <input type="file" ref={fileInputRef} style={{ display: 'none' }} accept=".csv" onChange={handleFileUpload} />
           
@@ -154,6 +216,94 @@ const ProductManagement = () => {
           </div>
         </div>
       )}
+
+      {importSummary && (
+        <div className="modal-overlay">
+          <div className="modal-content" style={{ maxWidth: '800px', width: '90%' }}>
+            <div className="modal-header">
+              <h2>Import Summary</h2>
+            </div>
+            
+            <div style={{ marginBottom: '1.5rem', backgroundColor: '#f9fafb', padding: '1rem', borderRadius: '8px' }}>
+               <p><strong>Total rows processed:</strong> {importSummary.processedRows}</p>
+               <p><strong>Products successfully imported:</strong> {importSummary.successCount}</p>
+               
+               {importSummary.skippedRows.length > 0 && (
+                 <div style={{ marginTop: '1rem' }}>
+                   <strong>Products skipped / Errors:</strong>
+                   <ul style={{ color: '#ef4444', marginTop: '0.5rem', maxHeight: '150px', overflowY: 'auto', fontSize: '0.9rem' }}>
+                     {importSummary.skippedRows.map((err, i) => <li key={i}>{err}</li>)}
+                   </ul>
+                 </div>
+               )}
+
+               {importSummary.existingVendors.length > 0 && (
+                 <div style={{ marginTop: '1rem' }}>
+                   <strong>Existing Vendors Matched:</strong> {importSummary.existingVendors.join(', ')}
+                 </div>
+               )}
+            </div>
+
+            {newVendors.length > 0 && (
+              <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: '1.5rem' }}>
+                <h3 style={{ marginBottom: '1rem' }}>New Vendors Detected — Send Invitations</h3>
+                <p style={{ marginBottom: '1rem', color: '#6b7280', fontSize: '0.9rem' }}>
+                  The following vendors were created automatically. Please provide an email address to send them an invitation.
+                </p>
+                
+                <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
+                  {newVendors.map((v, index) => {
+                    const isEmailValid = v.email === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email);
+                    return (
+                      <div key={v.vendor_id} style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', marginBottom: '1rem', padding: '1rem', border: '1px solid #e5e7eb', borderRadius: '8px' }}>
+                        <div style={{ paddingTop: '0.5rem' }}>
+                          <input type="checkbox" checked={v.selected} onChange={e => handleVendorFieldChange(v.vendor_id, 'selected', e.target.checked)} />
+                        </div>
+                        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '0.8rem', color: '#6b7280', marginBottom: '0.2rem' }}>Company Name</label>
+                            <input type="text" className="form-control" value={v.company_name} readOnly style={{ backgroundColor: '#f3f4f6' }} />
+                          </div>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '0.8rem', color: '#6b7280', marginBottom: '0.2rem' }}>Email Address {v.selected && '*'}</label>
+                            <input type="email" className="form-control" style={{ borderColor: (!isEmailValid && v.selected) ? '#ef4444' : '' }} value={v.email} onChange={e => handleVendorFieldChange(v.vendor_id, 'email', e.target.value)} placeholder="vendor@example.com" />
+                            {!isEmailValid && v.selected && <span style={{ color: '#ef4444', fontSize: '0.75rem', marginTop: '0.25rem', display: 'block' }}>Please enter a valid email address</span>}
+                          </div>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '0.8rem', color: '#6b7280', marginBottom: '0.2rem' }}>Contact Name (Optional)</label>
+                            <input type="text" className="form-control" value={v.contact_name} onChange={e => handleVendorFieldChange(v.vendor_id, 'contact_name', e.target.value)} />
+                          </div>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '0.8rem', color: '#6b7280', marginBottom: '0.2rem' }}>Phone (Optional)</label>
+                            <input type="text" className="form-control" value={v.phone} onChange={e => handleVendorFieldChange(v.vendor_id, 'phone', e.target.value)} />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '1.5rem', borderTop: '1px solid #e5e7eb', paddingTop: '1rem' }}>
+              <button className="btn btn-outline" onClick={() => { setImportSummary(null); setNewVendors([]); }}>
+                {newVendors.length > 0 ? 'Skip for Now' : 'Close'}
+              </button>
+              
+              {newVendors.length > 0 && (
+                <button 
+                  className="btn" 
+                  disabled={!validateEmails() || sendingInvites}
+                  onClick={handleSendInvites}
+                >
+                  {sendingInvites ? 'Sending...' : 'Send Invites to Selected Vendors'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };
