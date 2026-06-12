@@ -168,13 +168,12 @@ const Dashboard = () => {
                 {/* Top Header Bar */}
                 <header className="top-header">
                     <div className="top-header-left">
-                        <button className="mobile-menu-btn" onClick={() => setIsMobileMenuOpen(true)}>
-                            <Menu size={24} />
-                        </button>
                         <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700 }}>StockSync</h2>
                     </div>
                     <div className="top-header-right">
-                        {/* Empty on purpose as user info is now in sidebar */}
+                        <button className="mobile-menu-btn" onClick={() => setIsMobileMenuOpen(true)}>
+                            <Menu size={24} />
+                        </button>
                     </div>
                 </header>
 
