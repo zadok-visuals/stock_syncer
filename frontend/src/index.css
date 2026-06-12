@@ -797,6 +797,7 @@ table {
 th, td {
   padding: 1rem;
   border-bottom: 1px solid var(--border);
+  white-space: nowrap;
 }
 
 th {
@@ -809,68 +810,6 @@ th {
 }
 
 tr:last-child td { border-bottom: none; }
-
-@media (max-width: 768px) {
-  .table-container {
-    border: none !important;
-    background: transparent !important;
-    box-shadow: none !important;
-  }
-  
-  table, thead, tbody, th, td, tr {
-    display: block;
-  }
-  
-  thead tr {
-    display: none;
-  }
-  
-  tr {
-    background: var(--surface);
-    border: 1px solid #E2E8F0;
-    border-radius: 12px;
-    margin-bottom: 1rem;
-    padding: 1.25rem;
-    box-shadow: none;
-  }
-  
-  td {
-    border: none !important;
-    padding: 0.4rem 0 !important;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  td:first-child {
-    font-size: 1.1rem;
-    font-weight: 700;
-    color: var(--primary);
-    padding-bottom: 0.75rem !important;
-    border-bottom: 1px solid var(--border) !important;
-    margin-bottom: 0.5rem;
-  }
-
-  td:last-child {
-    margin-top: 0.5rem;
-    padding-top: 0.75rem !important;
-    border-top: 1px dashed var(--border) !important;
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-
-  /* Apply data-label if present */
-  td[data-label]::before {
-    content: attr(data-label);
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    font-weight: 600;
-    letter-spacing: 0.05em;
-  }
-}
 
 /* Status Indicators */
 .status-badge {

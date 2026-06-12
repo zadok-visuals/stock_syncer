@@ -149,7 +149,7 @@ const VendorManagement = () => {
                 <td data-label="Products">{v.products_count}</td>
                 <td data-label="Actions">
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <button className="btn btn-outline" onClick={() => navigate('/admin/products')} title="View Products">
+                    <button className="btn btn-outline" onClick={() => navigate('/dashboard/products', { state: { vendorId: v.vendor_id } })} title="View Products">
                       <Eye size={16} />
                     </button>
                     {v.link_status === 'pending_invite' && (

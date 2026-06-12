@@ -1,10 +1,13 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { getProducts, addProduct, bulkUploadCSV, getVendors, bulkInviteVendors } from '../../utils/api';
-import { Upload, Plus, Download, RefreshCw } from 'lucide-react';
+import { Upload, Plus, Download, RefreshCw, Filter } from 'lucide-react';
 
 const ProductManagement = () => {
+  const location = useLocation();
   const [products, setProducts] = useState([]);
   const [vendors, setVendors] = useState([]);
+  const [vendorFilter, setVendorFilter] = useState(location.state?.vendorId || '');
   const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -155,6 +158,21 @@ const ProductManagement = () => {
         </div>
       </div>
 
+      <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
+        <div style={{ position: 'relative', minWidth: '250px' }}>
+          <Filter size={18} style={{ position: 'absolute', left: '10px', top: '12px', color: 'var(--text-muted)' }} />
+          <select 
+            className="form-control" 
+            style={{ paddingLeft: '2.5rem' }}
+            value={vendorFilter}
+            onChange={e => setVendorFilter(e.target.value)}
+          >
+            <option value="">All Vendors</option>
+            {vendors.map(v => <option key={v.vendor_id} value={v.vendor_id}>{v.company_name}</option>)}
+          </select>
+        </div>
+      </div>
+
       <div className="table-container">
         <table>
           <thead>
@@ -169,7 +187,7 @@ const ProductManagement = () => {
             </tr>
           </thead>
           <tbody>
-            {products.map(p => (
+            {(vendorFilter ? products.filter(p => p.vendor_id === vendorFilter) : products).map(p => (
               <tr key={p.product_id}>
                 <td data-label="Name">{p.product_name}</td>
                 <td data-label="SKU">{p.sku}</td>

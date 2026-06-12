@@ -1,18 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { getProducts, updateStock } from '../../utils/api';
-import { Search, Filter } from 'lucide-react';
+import { Search, Filter, RefreshCw } from 'lucide-react';
 
 const StockUpdate = () => {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [categories, setCategories] = useState([]);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    fetchProducts();
-  }, []);
-
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async (isManualRefresh = false) => {
+    if (isManualRefresh) setRefreshing(true);
     try {
       const data = await getProducts();
       setProducts(data);
@@ -20,8 +18,14 @@ const StockUpdate = () => {
       setCategories(uniqueCats);
     } catch (err) {
       console.error(err);
+    } finally {
+      if (isManualRefresh) setRefreshing(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchProducts();
+  }, [fetchProducts]);
 
   const handleStockChange = async (productId, newQuantity) => {
     const qty = parseInt(newQuantity);
@@ -63,7 +67,19 @@ const StockUpdate = () => {
 
   return (
     <div>
-      <h1 style={{ marginBottom: '1.5rem' }}>Stock Update</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+        <h1 style={{ margin: 0 }}>Stock Update</h1>
+        <button
+          className="btn btn-outline"
+          onClick={() => fetchProducts(true)}
+          disabled={refreshing}
+          title="Refresh products"
+          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+        >
+          <RefreshCw size={16} style={{ animation: refreshing ? 'spin 0.8s linear infinite' : 'none' }} />
+          {refreshing ? 'Refreshing...' : 'Refresh'}
+        </button>
+      </div>
       
       <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
         <div style={{ position: 'relative', flex: 1, minWidth: '200px' }}>
