@@ -11,5 +11,6 @@ router.get('/', staffController.getStaff);
 router.post('/', staffController.inviteStaff);
 router.post('/:inviteId/resend-invite', staffController.resendInvite);
 router.put('/:userId/deactivate', staffController.deactivateStaff);
+router.put('/:userId/reactivate', staffController.reactivateStaff);
 
 module.exports = router;

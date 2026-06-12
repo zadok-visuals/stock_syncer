@@ -6,13 +6,35 @@ exports.getStaff = async (req, res) => {
         const { tenantId } = req.user;
         
         const query = `
-            SELECT id as user_id, name, email, role, status, last_login, created_at, false as is_pending 
+            SELECT 
+                id as user_id, 
+                name, 
+                email, 
+                role, 
+                COALESCE(status, 'active') as status,
+                last_login, 
+                created_at, 
+                false as is_pending 
             FROM users 
-            WHERE tenant_id = $1 AND role = 'SUPERMARKET_STAFF'
+            WHERE tenant_id = $1 
+              AND role = 'SUPERMARKET_STAFF'
+              AND COALESCE(status, 'active') != 'deleted'
             UNION ALL
-            SELECT id as user_id, 'Pending Invite' as name, email, role, 'pending' as status, null as last_login, created_at, true as is_pending
+            SELECT 
+                id as user_id, 
+                COALESCE(name, 'Pending Invite') as name, 
+                email, 
+                role, 
+                'pending' as status, 
+                null as last_login, 
+                created_at, 
+                true as is_pending
             FROM invitations
-            WHERE tenant_id = $1 AND role = 'SUPERMARKET_STAFF' AND used = FALSE
+            WHERE tenant_id = $1 
+              AND role = 'SUPERMARKET_STAFF' 
+              AND used = FALSE
+              AND expires_at > NOW()
+            ORDER BY is_pending ASC, created_at DESC
         `;
         
         const result = await db.query(query, [tenantId]);
@@ -97,14 +119,39 @@ exports.deactivateStaff = async (req, res) => {
         const { tenantId } = req.user;
         const { userId } = req.params;
 
-        await db.query(
-            "UPDATE users SET status = 'suspended' WHERE id = $1 AND tenant_id = $2 AND role = 'SUPERMARKET_STAFF'",
+        const result = await db.query(
+            "UPDATE users SET status = 'suspended' WHERE id = $1 AND tenant_id = $2 AND role = 'SUPERMARKET_STAFF' RETURNING id",
             [userId, tenantId]
         );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Staff member not found' });
+        }
 
         res.json({ message: 'Staff deactivated successfully' });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to deactivate staff' });
+    }
+};
+
+exports.reactivateStaff = async (req, res) => {
+    try {
+        const { tenantId } = req.user;
+        const { userId } = req.params;
+
+        const result = await db.query(
+            "UPDATE users SET status = 'active' WHERE id = $1 AND tenant_id = $2 AND role = 'SUPERMARKET_STAFF' RETURNING id",
+            [userId, tenantId]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Staff member not found' });
+        }
+
+        res.json({ message: 'Staff reactivated successfully' });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to reactivate staff' });
     }
 };

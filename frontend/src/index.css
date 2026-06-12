@@ -769,6 +769,15 @@ a:hover { text-decoration: underline; }
 .btn:disabled { background-color: var(--text-muted); cursor: not-allowed; }
 .btn-danger { background-color: var(--error); }
 .btn-danger:hover { background-color: #b71c1c; }
+.btn-outline {
+  background-color: transparent;
+  color: var(--primary);
+  border: 1.5px solid var(--primary);
+}
+.btn-outline:hover {
+  background-color: var(--secondary);
+  text-decoration: none;
+}
 
 /* Tables (Mobile Responsive) */
 .table-container {

@@ -107,6 +107,7 @@ export const inviteStaff = (staff) => fetchWithAuth('/staff', {
 });
 export const resendStaffInvite = (inviteId) => fetchWithAuth(`/staff/${inviteId}/resend-invite`, { method: 'POST' });
 export const deactivateStaff = (userId) => fetchWithAuth(`/staff/${userId}/deactivate`, { method: 'PUT' });
+export const reactivateStaff = (userId) => fetchWithAuth(`/staff/${userId}/reactivate`, { method: 'PUT' });
 
 // Alerts
 export const getAlerts = () => fetchWithAuth('/alerts');

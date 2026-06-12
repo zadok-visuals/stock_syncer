@@ -57,10 +57,10 @@ exports.acceptInvite = async (req, res) => {
             if (vendorResult.rows.length > 0) vendorId = vendorResult.rows[0].vendor_id;
         }
 
-        // Create user
+        // Create user — status='active' is explicitly set so the account is immediately visible
         await db.query(
-            `INSERT INTO users (email, name, password, role, tenant_id, vendor_id, terms_accepted, terms_accepted_at, terms_version) 
-             VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8)`,
+            `INSERT INTO users (email, name, password, role, tenant_id, vendor_id, status, terms_accepted, terms_accepted_at, terms_version) 
+             VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, NOW(), $8)`,
             [invite.email, name, hashedPassword, invite.role, invite.tenant_id, vendorId, termsAccepted, termsVersion]
         );
 
