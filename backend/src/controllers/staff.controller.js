@@ -11,7 +11,7 @@ exports.getStaff = async (req, res) => {
                 name, 
                 email, 
                 role, 
-                COALESCE(status, 'active') as status,
+                COALESCE(status::text, 'active') as status,
                 last_login, 
                 created_at, 
                 false as is_pending 
@@ -24,7 +24,7 @@ exports.getStaff = async (req, res) => {
                 COALESCE(name, 'Pending Invite') as name, 
                 email, 
                 role, 
-                'pending' as status, 
+                'pending'::text as status, 
                 null as last_login, 
                 created_at, 
                 true as is_pending
