@@ -10,7 +10,7 @@ const SuperAdminBilling = () => {
   const [loading, setLoading] = useState(true);
   
   // Modals state
-  const [editingFee, setEditingFee] = useState({ type: null, id: null, fee: 0, note: '' });
+  const [editingFee, setEditingFee] = useState({ type: null, id: null, fee: 0, tier: '', note: '' });
 
   const fetchBilling = async () => {
     setLoading(true);
@@ -80,17 +80,32 @@ const SuperAdminBilling = () => {
       if (editingFee.type === 'tenant') {
         await api.post(`/super-admin/billing/tenants/${editingFee.id}/fee`, { fee: editingFee.fee });
       } else {
-        const vendor = vendors.find(v => v.vendor_id === editingFee.id);
+        if (editingFee.tier && !editingFee.note) {
+          alert('Note is required when overriding a tier.');
+          return;
+        }
         await api.post(`/super-admin/billing/vendors/${editingFee.id}/tier`, { 
-            tier: vendor.subscription_tier, // Keep current
+            tier: editingFee.tier, 
             fee: editingFee.fee, 
             note: editingFee.note 
         });
       }
-      setEditingFee({ type: null, id: null, fee: 0, note: '' });
+      setEditingFee({ type: null, id: null, fee: 0, tier: '', note: '' });
       fetchBilling();
     } catch (err) {
       alert('Failed to save fee');
+    }
+  };
+
+  const clearOverride = async (vendorId) => {
+    if(!window.confirm('Clear manual override and restore auto-tiering?')) return;
+    try {
+      await api.post(`/super-admin/billing/vendors/${vendorId}/tier`, { 
+          tier: '', fee: 0, note: '' 
+      });
+      fetchBilling();
+    } catch (err) {
+      alert('Failed to clear override');
     }
   };
 
@@ -272,20 +287,39 @@ const SuperAdminBilling = () => {
                     <strong>{v.company_name}</strong>
                   </td>
                   <td>{v.email}</td>
-                  <td>
-                    <div>{v.connected_supermarkets} Supermarkets</div>
-                    <span className="status-badge status-ok" style={{ background: '#e0e7ff', color: '#4f46e5', marginTop: '0.25rem' }}>
-                      {v.subscription_tier.toUpperCase()}
-                    </span>
+                  <td data-label="Connections & Tier">
+                    <div title={(v.connected_supermarket_names || []).join(', ')} style={{ cursor: 'help' }}>
+                      {v.connected_supermarkets} Supermarkets
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.25rem' }}>
+                        <span className="status-badge status-ok" style={{ background: '#e0e7ff', color: '#4f46e5' }}>
+                        {v.subscription_tier.toUpperCase()}
+                        </span>
+                        {v.tier_override && (
+                            <span className="status-badge" style={{ background: '#fef3c7', color: '#d97706', fontSize: '0.65rem', padding: '0.1rem 0.4rem' }}>
+                                OVERRIDE
+                            </span>
+                        )}
+                    </div>
                   </td>
-                  <td>
+                  <td data-label="Monthly Fee">
                     ₦{parseFloat(v.monthly_fee || 0).toLocaleString()}
-                    <button 
-                      onClick={() => setEditingFee({ type: 'vendor', id: v.vendor_id, fee: parseFloat(v.monthly_fee || 0), note: v.tier_override_note || '' })}
-                      style={{ background: 'none', border: 'none', color: 'var(--primary)', textDecoration: 'underline', cursor: 'pointer', fontSize: '0.8rem', display: 'block', marginTop: '0.25rem' }}
-                    >
-                      Override Fee
-                    </button>
+                    <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.25rem' }}>
+                      <button 
+                        onClick={() => setEditingFee({ type: 'vendor', id: v.vendor_id, tier: v.subscription_tier, fee: parseFloat(v.monthly_fee || 0), note: v.tier_override_note || '' })}
+                        style={{ background: 'none', border: 'none', color: 'var(--primary)', textDecoration: 'underline', cursor: 'pointer', fontSize: '0.8rem' }}
+                      >
+                        Override Tier
+                      </button>
+                      {v.tier_override && (
+                        <button 
+                          onClick={() => clearOverride(v.vendor_id)}
+                          style={{ background: 'none', border: 'none', color: '#ef4444', textDecoration: 'underline', cursor: 'pointer', fontSize: '0.8rem' }}
+                        >
+                          Clear Override
+                        </button>
+                      )}
+                    </div>
                     {v.tier_override_note && <div style={{ fontSize: '0.75rem', marginTop: '0.25rem', color: '#f59e0b', maxWidth: '150px' }}>Note: {v.tier_override_note}</div>}
                   </td>
                   <td>
@@ -324,10 +358,27 @@ const SuperAdminBilling = () => {
         <div className="modal-overlay">
           <div className="modal-content" style={{ maxWidth: '400px' }}>
             <div className="modal-header">
-              <h2>{editingFee.type === 'tenant' ? 'Edit Supermarket Fee' : 'Override Vendor Fee'}</h2>
-              <button className="modal-close" onClick={() => setEditingFee({ type: null, id: null, fee: 0, note: '' })}>&times;</button>
+              <h2>{editingFee.type === 'tenant' ? 'Edit Supermarket Fee' : 'Override Vendor Tier'}</h2>
+              <button className="modal-close" onClick={() => setEditingFee({ type: null, id: null, fee: 0, tier: '', note: '' })}>&times;</button>
             </div>
-            <div className="form-group">
+
+            {editingFee.type === 'vendor' && (
+              <div className="form-group" style={{ marginTop: '1rem' }}>
+                <label>Subscription Tier</label>
+                <select 
+                  className="form-control" 
+                  value={editingFee.tier} 
+                  onChange={e => setEditingFee({...editingFee, tier: e.target.value})}
+                >
+                  <option value="starter">Starter (1-3)</option>
+                  <option value="growth">Growth (4-10)</option>
+                  <option value="business">Business (11-25)</option>
+                  <option value="enterprise">Enterprise (26+)</option>
+                </select>
+              </div>
+            )}
+
+            <div className="form-group" style={{ marginTop: '1rem' }}>
               <label>Monthly Fee (₦)</label>
               <input 
                 type="number" 
@@ -336,20 +387,23 @@ const SuperAdminBilling = () => {
                 onChange={e => setEditingFee({...editingFee, fee: e.target.value})}
               />
             </div>
+            
             {editingFee.type === 'vendor' && (
               <div className="form-group" style={{ marginTop: '1rem' }}>
-                <label>Override Reason / Note</label>
+                <label>Override Reason / Note *</label>
                 <textarea 
                   className="form-control" 
                   rows="3"
                   value={editingFee.note} 
                   onChange={e => setEditingFee({...editingFee, note: e.target.value})}
-                  placeholder="e.g. Special discount applied..."
+                  placeholder="Reason for overriding auto-tiering..."
+                  required
                 />
               </div>
             )}
+            
             <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem' }}>
-              <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setEditingFee({ type: null, id: null, fee: 0, note: '' })}>Cancel</button>
+              <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setEditingFee({ type: null, id: null, fee: 0, tier: '', note: '' })}>Cancel</button>
               <button className="btn" style={{ flex: 1 }} onClick={saveFee}>Save Changes</button>
             </div>
           </div>

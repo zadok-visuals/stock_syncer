@@ -53,6 +53,25 @@ const Dashboard = () => {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [showLogoutModal]);
 
+    const [overdueCount, setOverdueCount] = React.useState(0);
+
+    React.useEffect(() => {
+        if (user && user.role === 'SUPER_ADMIN') {
+            const fetchOverdue = async () => {
+                try {
+                    const { default: api } = await import('../utils/api');
+                    const res = await api.get('/super-admin/billing');
+                    if (res.data && res.data.summary) {
+                        setOverdueCount(res.data.summary.totalOverdue || 0);
+                    }
+                } catch (err) {
+                    console.error('Failed to fetch overdue count', err);
+                }
+            };
+            fetchOverdue();
+        }
+    }, [user]);
+
     const isActive = (path) => location.pathname === path ? 'active' : '';
 
     return (
@@ -148,7 +167,16 @@ const Dashboard = () => {
                                 </li>
                                 <li>
                                     <Link to="/dashboard/billing" className={isActive('/dashboard/billing')} onClick={closeMobileMenu}>
-                                        <CreditCard size={20} /> Platform Billing
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                                            <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                <CreditCard size={20} /> Platform Billing
+                                            </span>
+                                            {overdueCount > 0 && (
+                                                <span className="status-badge" style={{ background: '#ef4444', color: 'white', padding: '0.1rem 0.5rem', fontSize: '0.75rem', borderRadius: '1rem' }}>
+                                                    {overdueCount}
+                                                </span>
+                                            )}
+                                        </div>
                                     </Link>
                                 </li>
                             </>

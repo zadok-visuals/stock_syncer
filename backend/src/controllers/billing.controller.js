@@ -1,4 +1,5 @@
 const db = require('../db/pool');
+const { sendTierUpdateEmail } = require('../services/email.service');
 
 exports.getBillingSummary = async (req, res) => {
     try {
@@ -30,10 +31,13 @@ exports.getBillingSummary = async (req, res) => {
                 v.monthly_fee, 
                 v.last_payment_date, 
                 v.next_billing_date, 
+                v.tier_override,
                 v.tier_override_note,
-                COUNT(vt.tenant_id) as connected_supermarkets
+                COUNT(vt.tenant_id) as connected_supermarkets,
+                ARRAY_AGG(t.name) as connected_supermarket_names
             FROM vendors v
-            LEFT JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id
+            LEFT JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id AND vt.status = 'active'
+            LEFT JOIN tenants t ON vt.tenant_id = t.tenant_id
             GROUP BY v.vendor_id
         `;
         const vendorsRes = await db.query(vendorsQuery);
@@ -59,10 +63,15 @@ exports.getBillingSummary = async (req, res) => {
         let overdueTenants = 0;
 
         tenants.forEach(t => {
-            if (t.subscription_status === 'active') activeTenants++;
+            let isOverdueStatus = false;
+            if (isOverdue(t.next_billing_date) && t.subscription_status !== 'suspended') {
+                isOverdueStatus = true;
+                overdueTenants++;
+                t.is_overdue = true; // flag for frontend
+            }
+            if (t.subscription_status === 'active' || isOverdueStatus) activeTenants++;
             if (t.trial_ends_at && new Date(t.trial_ends_at) > now) trialTenants++;
-            if (t.subscription_status === 'active') totalTenantMRR += parseFloat(t.monthly_fee || 0);
-            if (isOverdue(t.next_billing_date)) overdueTenants++;
+            if (t.subscription_status === 'active' || isOverdueStatus) totalTenantMRR += parseFloat(t.monthly_fee || 0);
         });
 
         let totalVendorMRR = 0;
@@ -70,9 +79,14 @@ exports.getBillingSummary = async (req, res) => {
         let overdueVendors = 0;
 
         vendors.forEach(v => {
-            if (v.status === 'active') activeVendors++;
-            if (v.status === 'active') totalVendorMRR += parseFloat(v.monthly_fee || 0);
-            if (isOverdue(v.next_billing_date)) overdueVendors++;
+            let isOverdueStatus = false;
+            if (isOverdue(v.next_billing_date) && v.status !== 'read_only' && v.status !== 'suspended') {
+                isOverdueStatus = true;
+                overdueVendors++;
+                v.is_overdue = true; // flag for frontend
+            }
+            if (v.status === 'active' || isOverdueStatus) activeVendors++;
+            if (v.status === 'active' || isOverdueStatus) totalVendorMRR += parseFloat(v.monthly_fee || 0);
         });
 
         res.json({
@@ -181,8 +195,20 @@ exports.overrideVendorTier = async (req, res) => {
     try {
         const { vendorId } = req.params;
         const { tier, fee, note } = req.body;
+        
+        // Handle clear override
+        if (!tier) {
+            await db.query(
+                'UPDATE vendors SET tier_override = FALSE, tier_override_note = NULL WHERE vendor_id = $1',
+                [vendorId]
+            );
+            // After clearing override, recalculate tier based on active connections
+            await exports.recalculateVendorTiers(vendorId);
+            return res.json({ message: 'Vendor tier override cleared' });
+        }
+
         await db.query(
-            'UPDATE vendors SET subscription_tier = $1, monthly_fee = $2, tier_override_note = $3 WHERE vendor_id = $4', 
+            'UPDATE vendors SET subscription_tier = $1, monthly_fee = $2, tier_override = TRUE, tier_override_note = $3 WHERE vendor_id = $4', 
             [tier, fee, note, vendorId]
         );
         res.json({ message: 'Vendor tier overridden' });
@@ -192,15 +218,24 @@ exports.overrideVendorTier = async (req, res) => {
 };
 
 // Auto tier calculation for vendors - can be called via a cron job or webhook
-exports.recalculateVendorTiers = async () => {
+exports.recalculateVendorTiers = async (specificVendorId = null) => {
     try {
-        const vendorsRes = await db.query(`
-            SELECT v.vendor_id, COUNT(vt.tenant_id) as count
+        let queryStr = `
+            SELECT v.vendor_id, v.company_name, v.email, v.subscription_tier, v.monthly_fee, COUNT(vt.tenant_id) as count
             FROM vendors v
-            LEFT JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id
-            WHERE v.tier_override_note IS NULL OR v.tier_override_note = ''
-            GROUP BY v.vendor_id
-        `);
+            LEFT JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id AND vt.status = 'active'
+            WHERE v.tier_override = FALSE
+        `;
+        const queryParams = [];
+
+        if (specificVendorId) {
+            queryStr += ` AND v.vendor_id = $1`;
+            queryParams.push(specificVendorId);
+        }
+
+        queryStr += ` GROUP BY v.vendor_id`;
+
+        const vendorsRes = await db.query(queryStr, queryParams);
         
         for (let row of vendorsRes.rows) {
             let count = parseInt(row.count, 10);
@@ -218,10 +253,15 @@ exports.recalculateVendorTiers = async () => {
                 fee = 100000;
             }
             
-            await db.query(
-                'UPDATE vendors SET subscription_tier = $1, monthly_fee = $2 WHERE vendor_id = $3',
-                [tier, fee, row.vendor_id]
-            );
+            // Only update and email if tier changed
+            if (row.subscription_tier !== tier) {
+                await db.query(
+                    'UPDATE vendors SET subscription_tier = $1, monthly_fee = $2 WHERE vendor_id = $3',
+                    [tier, fee, row.vendor_id]
+                );
+                
+                await sendTierUpdateEmail(row.email, row.company_name, tier, fee);
+            }
         }
     } catch (err) {
         console.error("Tier recalculation failed", err);

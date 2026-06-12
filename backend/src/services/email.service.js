@@ -139,3 +139,66 @@ Unsubscribe here: ${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubsc
         await logEmail(email, 'STOCK_ALERT', 'failed', error.message);
     }
 };
+
+exports.sendTierUpdateEmail = async (email, companyName, newTier, newFee) => {
+    const feeFormatted = `₦${parseInt(newFee).toLocaleString()}`;
+    const tierName = newTier.charAt(0).toUpperCase() + newTier.slice(1);
+    
+    const htmlContent = `
+        <h2>Subscription Tier Update</h2>
+        <p>Hello ${companyName},</p>
+        <p>Your StockSync vendor subscription has been automatically updated based on your connected supermarkets.</p>
+        <ul>
+            <li><strong>New Tier:</strong> ${tierName}</li>
+            <li><strong>New Monthly Fee:</strong> ${feeFormatted}</li>
+        </ul>
+        <p>This fee covers all your current active connections across the entire StockSync platform. You pay one fee, not per-supermarket.</p>
+        <p>If you have any questions, please contact billing support.</p>
+        <hr />
+        <p style="font-size:12px;color:#666;">
+            <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe">Unsubscribe</a> from these alerts.
+        </p>
+    `;
+
+    const textContent = `
+Subscription Tier Update
+
+Hello ${companyName},
+Your StockSync vendor subscription has been automatically updated based on your connected supermarkets.
+
+- New Tier: ${tierName}
+- New Monthly Fee: ${feeFormatted}
+
+This fee covers all your current active connections across the entire StockSync platform. You pay one fee, not per-supermarket.
+
+If you have any questions, please contact billing support.
+
+Unsubscribe here: ${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe
+    `;
+
+    try {
+        if (!process.env.RESEND_API_KEY) {
+            console.log('\n--- MOCK TIER EMAIL ---');
+            console.log(`To: ${email}`);
+            console.log(textContent);
+            console.log('-----------------------\n');
+            await logEmail(email, 'TIER_UPDATE', 'mocked');
+            return;
+        }
+
+        const data = await resend.emails.send({
+            from: FROM_EMAIL,
+            to: email,
+            replyTo: REPLY_TO,
+            subject: `StockSync Subscription Update: ${tierName} Tier`,
+            html: htmlContent,
+            text: textContent
+        });
+
+        if (data.error) throw new Error(data.error.message);
+        await logEmail(email, 'TIER_UPDATE', 'sent');
+    } catch (error) {
+        console.error('Resend Error:', error);
+        await logEmail(email, 'TIER_UPDATE', 'failed', error.message);
+    }
+};
