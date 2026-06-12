@@ -80,40 +80,51 @@ exports.getBilling = async (req, res) => {
     try {
         const { vendorId } = req.user;
         
-        // Count connections
-        const smQuery = await db.query('SELECT COUNT(*) FROM vendor_tenants WHERE vendor_id = $1', [vendorId]);
-        const count = parseInt(smQuery.rows[0].count, 10);
-        
-        // Determine tier
-        let tier = 'Starter';
-        let amount = 10000;
-        if (count >= 4 && count <= 10) { tier = 'Growth'; amount = 25000; }
-        else if (count >= 11 && count <= 25) { tier = 'Business'; amount = 50000; }
-        else if (count >= 26) { tier = 'Enterprise'; amount = 100000; }
+        const query = `
+            SELECT 
+                v.monthly_fee, 
+                v.next_billing_date, 
+                v.total_products,
+                v.tier_override,
+                v.subscription_tier,
+                COUNT(vt.tenant_id) as connected_supermarkets,
+                (
+                    SELECT MAX(p_count.c)
+                    FROM vendor_tenants vtt
+                    LEFT JOIN LATERAL (
+                        SELECT COUNT(*) as c FROM products p 
+                        WHERE p.vendor_id = v.vendor_id AND p.tenant_id = vtt.tenant_id AND p.active = TRUE
+                    ) p_count ON TRUE
+                    WHERE vtt.vendor_id = v.vendor_id AND vtt.status = 'active'
+                ) as max_products_per_supermarket
+            FROM vendors v
+            LEFT JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id AND vt.status = 'active'
+            WHERE v.vendor_id = $1
+            GROUP BY v.vendor_id
+        `;
+        const result = await db.query(query, [vendorId]);
+        const vendorData = result.rows[0];
 
-        // Get or Create subscription row
-        let subRes = await db.query("SELECT * FROM subscriptions WHERE entity_type = 'vendor' AND entity_id = $1", [vendorId]);
-        if (subRes.rows.length === 0) {
-            const nextMonth = new Date();
-            nextMonth.setMonth(nextMonth.getMonth() + 1);
-            subRes = await db.query(
-                "INSERT INTO subscriptions (entity_type, entity_id, tier, amount, billing_date) VALUES ('vendor', $1, $2, $3, $4) RETURNING *",
-                [vendorId, tier.toLowerCase(), amount, nextMonth]
-            );
+        let displayTier = 'BASIC';
+        if (vendorData.tier_override && vendorData.subscription_tier) {
+            displayTier = vendorData.subscription_tier.toUpperCase();
         } else {
-            // Auto upgrade logic could be here if count increased
-            const currentSub = subRes.rows[0];
-            if (currentSub.tier !== tier.toLowerCase()) {
-                subRes = await db.query(
-                    "UPDATE subscriptions SET tier = $1, amount = $2 WHERE sub_id = $3 RETURNING *",
-                    [tier.toLowerCase(), amount, currentSub.sub_id]
-                );
-            }
+            const maxProducts = parseInt(vendorData.max_products_per_supermarket || 0, 10);
+            if (maxProducts >= 21) displayTier = 'ENTERPRISE';
+            else if (maxProducts >= 11) displayTier = 'PREMIUM';
+            else if (maxProducts >= 6) displayTier = 'STANDARD';
+            else displayTier = 'BASIC';
         }
 
         res.json({
-            connectedSupermarkets: count,
-            subscription: subRes.rows[0]
+            connectedSupermarkets: parseInt(vendorData.connected_supermarkets, 10),
+            totalProducts: parseInt(vendorData.total_products, 10),
+            subscription: {
+                tier: displayTier,
+                amount: vendorData.monthly_fee,
+                billing_date: vendorData.next_billing_date,
+                is_override: vendorData.tier_override
+            }
         });
     } catch (err) {
         console.error(err);
