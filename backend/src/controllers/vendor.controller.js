@@ -1,6 +1,7 @@
 const db = require('../db/pool');
 const crypto = require('crypto');
 const { queueInvitationEmail } = require('../jobs/email.queue');
+const billingController = require('./billing.controller');
 
 exports.getVendors = async (req, res) => {
     try {
@@ -65,6 +66,9 @@ exports.addVendor = async (req, res) => {
         await queueInvitationEmail(email, 'VENDOR', token, tenantName);
 
         await db.query('COMMIT');
+        
+        billingController.recalculateVendorTiers(vendorId).catch(console.error);
+        
         res.status(201).json({ message: 'Vendor added and invited successfully' });
     } catch (err) {
         await db.query('ROLLBACK');
@@ -125,6 +129,8 @@ exports.suspendVendor = async (req, res) => {
             "UPDATE vendors SET status = 'suspended' WHERE vendor_id = $1",
             [vendorId]
         );
+
+        billingController.recalculateVendorTiers(vendorId).catch(console.error);
 
         res.json({ message: 'Vendor suspended successfully' });
     } catch (err) {

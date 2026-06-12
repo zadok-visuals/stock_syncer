@@ -23,9 +23,11 @@ router.post('/billing/tenants/:tenantId/fee', billingController.updateTenantFee)
 router.post('/billing/tenants/:tenantId/pay', billingController.markTenantPaid);
 router.post('/billing/tenants/:tenantId/trial', billingController.setTenantTrial);
 router.post('/billing/tenants/:tenantId/status', billingController.updateTenantStatus);
+router.post('/billing/tenants/:tenantId/billing-date', billingController.updateTenantBillingDate);
 // Vendor Billing
 router.post('/billing/vendors/:vendorId/pay', billingController.markVendorPaid);
 router.post('/billing/vendors/:vendorId/status', billingController.updateVendorStatus);
 router.post('/billing/vendors/:vendorId/tier', billingController.overrideVendorTier);
+router.post('/billing/vendors/:vendorId/billing-date', billingController.updateVendorBillingDate);
 
 module.exports = router;

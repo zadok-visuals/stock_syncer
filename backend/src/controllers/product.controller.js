@@ -1,5 +1,6 @@
 const db = require('../db/pool');
 const { parse } = require('csv-parse');
+const billingController = require('./billing.controller');
 
 exports.getProducts = async (req, res) => {
     try {
@@ -45,6 +46,9 @@ exports.addProduct = async (req, res) => {
         );
 
         await db.query('COMMIT');
+        
+        billingController.recalculateVendorTiers(vendor_id).catch(console.error);
+
         res.status(201).json({ message: 'Product added successfully', productId });
     } catch (err) {
         await db.query('ROLLBACK');
@@ -57,18 +61,31 @@ exports.editProduct = async (req, res) => {
     try {
         const { tenantId } = req.user;
         const { productId } = req.params;
-        const { name, sku, category, unit, threshold } = req.body;
+        const { name, sku, category, unit, threshold, active } = req.body;
 
-        const result = await db.query(
-            'UPDATE products SET name = $1, sku = $2, category = $3, unit = $4, threshold = $5 WHERE product_id = $6 AND tenant_id = $7 RETURNING *',
-            [name, sku, category, unit, threshold, productId, tenantId]
-        );
+        let query = 'UPDATE products SET name = $1, sku = $2, category = $3, unit = $4, threshold = $5';
+        let params = [name, sku, category, unit, threshold, productId, tenantId];
+        
+        if (active !== undefined) {
+            query += ', active = $8';
+            params.push(active);
+        }
+        
+        query += ' WHERE product_id = $6 AND tenant_id = $7 RETURNING *';
+
+        const result = await db.query(query, params);
 
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Product not found or access denied' });
         }
 
-        res.json({ message: 'Product updated successfully', product: result.rows[0] });
+        const updatedProduct = result.rows[0];
+        
+        if (active !== undefined) {
+            billingController.recalculateVendorTiers(updatedProduct.vendor_id).catch(console.error);
+        }
+
+        res.json({ message: 'Product updated successfully', product: updatedProduct });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to update product' });
@@ -172,6 +189,7 @@ exports.bulkUpload = async (req, res) => {
                 let skippedRows = [];
                 let newVendors = [];
                 let existingVendors = [];
+                let affectedVendorIds = new Set();
                 
                 for (let i = 0; i < records.length; i++) {
                     const row = records[i];
@@ -198,11 +216,12 @@ exports.bulkUpload = async (req, res) => {
 
                     // Duplicate check
                     const dupCheck = await db.query(
-                        'SELECT product_id FROM products WHERE tenant_id = $1 AND LOWER(name) = LOWER($2)',
+                        'SELECT product_id, vendor_id FROM products WHERE tenant_id = $1 AND LOWER(name) = LOWER($2)',
                         [tenantId, productName]
                     );
                     if (dupCheck.rows.length > 0) {
                         const existingProdId = dupCheck.rows[0].product_id;
+                        affectedVendorIds.add(dupCheck.rows[0].vendor_id);
                         
                         // Update existing product details (only if provided)
                         await db.query(
@@ -285,10 +304,15 @@ exports.bulkUpload = async (req, res) => {
                         [pRes.rows[0].product_id, tenantId, initialQty, req.user.id]
                     );
                     
+                    affectedVendorIds.add(vendorId);
                     successCount++;
                 }
                 
                 await db.query('COMMIT');
+                
+                for (const vId of affectedVendorIds) {
+                    billingController.recalculateVendorTiers(vId).catch(console.error);
+                }
                 
                 res.json({ 
                     message: `Successfully processed ${processedRows} rows`,

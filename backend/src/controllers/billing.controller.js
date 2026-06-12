@@ -28,13 +28,25 @@ exports.getBillingSummary = async (req, res) => {
                 v.email, 
                 v.subscription_tier, 
                 v.status, 
-                v.monthly_fee, 
+                v.monthly_fee,
+                v.monthly_fee_auto,
+                v.total_products,
                 v.last_payment_date, 
                 v.next_billing_date, 
                 v.tier_override,
                 v.tier_override_note,
                 COUNT(vt.tenant_id) as connected_supermarkets,
-                ARRAY_AGG(t.name) as connected_supermarket_names
+                ARRAY_AGG(t.name) as connected_supermarket_names,
+                (
+                    SELECT json_agg(json_build_object('name', tt.name, 'count', p_count.c))
+                    FROM vendor_tenants vtt
+                    JOIN tenants tt ON vtt.tenant_id = tt.tenant_id
+                    LEFT JOIN LATERAL (
+                        SELECT COUNT(*) as c FROM products p 
+                        WHERE p.vendor_id = v.vendor_id AND p.tenant_id = vtt.tenant_id AND p.active = TRUE
+                    ) p_count ON TRUE
+                    WHERE vtt.vendor_id = v.vendor_id AND vtt.status = 'active'
+                ) as products_per_supermarket
             FROM vendors v
             LEFT JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id AND vt.status = 'active'
             LEFT JOIN tenants t ON vt.tenant_id = t.tenant_id
@@ -163,6 +175,17 @@ exports.updateTenantStatus = async (req, res) => {
     }
 };
 
+exports.updateTenantBillingDate = async (req, res) => {
+    try {
+        const { tenantId } = req.params;
+        const { date } = req.body;
+        await db.query('UPDATE tenants SET next_billing_date = $1 WHERE tenant_id = $2', [date, tenantId]);
+        res.json({ message: 'Billing date updated' });
+    } catch (err) {
+        res.status(500).json({ error: 'Failed to update billing date' });
+    }
+};
+
 exports.markVendorPaid = async (req, res) => {
     try {
         const { vendorId } = req.params;
@@ -188,6 +211,17 @@ exports.updateVendorStatus = async (req, res) => {
         res.json({ message: `Vendor status updated to ${status}` });
     } catch (err) {
         res.status(500).json({ error: 'Failed to update status' });
+    }
+};
+
+exports.updateVendorBillingDate = async (req, res) => {
+    try {
+        const { vendorId } = req.params;
+        const { date } = req.body;
+        await db.query('UPDATE vendors SET next_billing_date = $1 WHERE vendor_id = $2', [date, vendorId]);
+        res.json({ message: 'Billing date updated' });
+    } catch (err) {
+        res.status(500).json({ error: 'Failed to update billing date' });
     }
 };
 
@@ -221,9 +255,8 @@ exports.overrideVendorTier = async (req, res) => {
 exports.recalculateVendorTiers = async (specificVendorId = null) => {
     try {
         let queryStr = `
-            SELECT v.vendor_id, v.company_name, v.email, v.subscription_tier, v.monthly_fee, COUNT(vt.tenant_id) as count
+            SELECT v.vendor_id, v.company_name, v.email, v.subscription_tier, v.monthly_fee
             FROM vendors v
-            LEFT JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id AND vt.status = 'active'
             WHERE v.tier_override = FALSE
         `;
         const queryParams = [];
@@ -233,35 +266,23 @@ exports.recalculateVendorTiers = async (specificVendorId = null) => {
             queryParams.push(specificVendorId);
         }
 
-        queryStr += ` GROUP BY v.vendor_id`;
-
         const vendorsRes = await db.query(queryStr, queryParams);
         
         for (let row of vendorsRes.rows) {
-            let count = parseInt(row.count, 10);
-            let tier = 'starter';
-            let fee = 10000;
-            
-            if (count >= 4 && count <= 10) {
-                tier = 'growth';
-                fee = 25000;
-            } else if (count >= 11 && count <= 25) {
-                tier = 'business';
-                fee = 50000;
-            } else if (count > 25) {
-                tier = 'enterprise';
-                fee = 100000;
-            }
-            
-            // Only update and email if tier changed
-            if (row.subscription_tier !== tier) {
-                await db.query(
-                    'UPDATE vendors SET subscription_tier = $1, monthly_fee = $2 WHERE vendor_id = $3',
-                    [tier, fee, row.vendor_id]
-                );
-                
-                await sendTierUpdateEmail(row.email, row.company_name, tier, fee);
-            }
+            // Update monthly_fee_auto, monthly_fee, and total_products
+            await db.query(`
+                UPDATE vendors
+                SET 
+                    monthly_fee_auto = fn_calculate_vendor_fee(vendor_id),
+                    monthly_fee = fn_calculate_vendor_fee(vendor_id),
+                    total_products = (
+                        SELECT COUNT(p.product_id)
+                        FROM vendor_tenants vt
+                        LEFT JOIN products p ON p.vendor_id = vt.vendor_id AND p.tenant_id = vt.tenant_id AND p.active = TRUE
+                        WHERE vt.vendor_id = vendors.vendor_id AND vt.status = 'active'
+                    )
+                WHERE vendor_id = $1
+            `, [row.vendor_id]);
         }
     } catch (err) {
         console.error("Tier recalculation failed", err);

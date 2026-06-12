@@ -49,7 +49,50 @@ ALTER TABLE vendors
     ADD COLUMN IF NOT EXISTS monthly_fee DECIMAL(10,2) DEFAULT 0.00,
     ADD COLUMN IF NOT EXISTS last_payment_date TIMESTAMP WITH TIME ZONE,
     ADD COLUMN IF NOT EXISTS next_billing_date TIMESTAMP WITH TIME ZONE,
-    ADD COLUMN IF NOT EXISTS tier_override_note TEXT;
+    ADD COLUMN IF NOT EXISTS tier_override_note TEXT,
+    ADD COLUMN IF NOT EXISTS total_products INT DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS monthly_fee_auto DECIMAL(10,2) DEFAULT 0.00;
+
+-- ───────────────────────────────────────────
+-- PRODUCTS TABLE — add missing columns only
+-- ───────────────────────────────────────────
+
+ALTER TABLE products
+    ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE;
+
+-- ───────────────────────────────────────────
+-- BILLING FUNCTIONS
+-- ───────────────────────────────────────────
+
+CREATE OR REPLACE FUNCTION fn_calculate_vendor_fee(p_vendor_id UUID)
+RETURNS DECIMAL AS $$
+DECLARE
+  total_fee DECIMAL := 0;
+  r RECORD;
+BEGIN
+  FOR r IN
+    SELECT vt.tenant_id,
+      COUNT(p.product_id) AS product_count
+    FROM vendor_tenants vt
+    LEFT JOIN products p 
+      ON p.vendor_id = vt.vendor_id 
+      AND p.tenant_id = vt.tenant_id
+      AND p.active = TRUE
+    WHERE vt.vendor_id = p_vendor_id
+      AND vt.status = 'active'
+    GROUP BY vt.tenant_id
+  LOOP
+    IF r.product_count BETWEEN 1 AND 5 THEN
+      total_fee := total_fee + 2000;
+    ELSIF r.product_count BETWEEN 6 AND 10 THEN
+      total_fee := total_fee + 3000;
+    ELSIF r.product_count >= 11 THEN
+      total_fee := total_fee + 5000;
+    END IF;
+  END LOOP;
+  RETURN total_fee;
+END;
+$$ LANGUAGE plpgsql;
 
 -- ───────────────────────────────────────────
 -- USERS TABLE — add missing columns only

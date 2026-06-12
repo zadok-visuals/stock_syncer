@@ -1,5 +1,6 @@
 const db = require('../db/pool');
 const bcrypt = require('bcrypt');
+const billingController = require('./billing.controller');
 
 exports.verifyToken = async (req, res) => {
     try {
@@ -100,6 +101,11 @@ exports.acceptInvite = async (req, res) => {
         await db.query("UPDATE invitations SET used = TRUE WHERE id = $1", [invite.id]);
 
         await db.query('COMMIT');
+        
+        if (vendorId) {
+            billingController.recalculateVendorTiers(vendorId).catch(console.error);
+        }
+
         res.json({ message: 'Account created successfully. You can now log in.' });
     } catch (err) {
         await db.query('ROLLBACK');
