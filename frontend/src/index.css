@@ -409,7 +409,9 @@ a:hover { text-decoration: underline; }
 @media (min-width: 768px) {
   .sidebar { 
     width: 280px; 
-    min-height: 100vh; 
+    height: 100vh; 
+    position: sticky;
+    top: 0;
     overflow-y: auto; 
     padding-top: 1.5rem; /* Reset padding since top header is shifted right */
   }
