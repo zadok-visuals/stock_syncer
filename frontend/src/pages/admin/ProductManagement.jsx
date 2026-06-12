@@ -1,6 +1,6 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { getProducts, addProduct, bulkUploadCSV, getVendors, bulkInviteVendors } from '../../utils/api';
-import { Upload, Plus, Download } from 'lucide-react';
+import { Upload, Plus, Download, RefreshCw } from 'lucide-react';
 
 const ProductManagement = () => {
   const [products, setProducts] = useState([]);
@@ -8,6 +8,7 @@ const ProductManagement = () => {
   const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [formData, setFormData] = useState({ name: '', sku: '', category: '', unit: '', vendor_id: '', threshold: 10 });
   const fileInputRef = useRef(null);
 
@@ -15,14 +16,22 @@ const ProductManagement = () => {
   const [newVendors, setNewVendors] = useState([]);
   const [sendingInvites, setSendingInvites] = useState(false);
 
-  const fetchInitialData = () => {
-    getProducts().then(setProducts).catch(console.error);
-    getVendors().then(setVendors).catch(console.error);
-  };
+  const fetchInitialData = useCallback(async (isManualRefresh = false) => {
+    if (isManualRefresh) setRefreshing(true);
+    try {
+      const [prods, vends] = await Promise.all([getProducts(), getVendors()]);
+      setProducts(prods);
+      setVendors(vends);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      if (isManualRefresh) setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     fetchInitialData();
-  }, []);
+  }, [fetchInitialData]);
 
   const handleAddSubmit = async (e) => {
     e.preventDefault();
@@ -118,12 +127,22 @@ const ProductManagement = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <h1>Product Management</h1>
-        <div style={{ display: 'flex', gap: '1rem' }}>
-          <button className="btn btn-outline" onClick={downloadTemplate}>
-            <Download size={18} /> CSV Template
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+        <h1 style={{ margin: 0 }}>Product Management</h1>
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <button
+            className="btn btn-outline"
+            onClick={() => fetchInitialData(true)}
+            disabled={refreshing}
+            title="Refresh products"
+            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+          >
+            <RefreshCw size={16} style={{ animation: refreshing ? 'spin 0.8s linear infinite' : 'none' }} />
+            {refreshing ? 'Refreshing...' : 'Refresh'}
           </button>
+          {/* <button className="btn btn-outline" onClick={downloadTemplate}>
+            <Download size={18} /> CSV Template
+          </button> */}
           
           <button className="btn" onClick={() => fileInputRef.current.click()} disabled={uploading}>
             {uploading ? <span className="spinner"></span> : <Upload size={18} />} Bulk CSV Upload

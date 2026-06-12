@@ -1,14 +1,27 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import api from '../../utils/api';
-import { Search } from 'lucide-react';
+import { Search, RefreshCw } from 'lucide-react';
 
 const VendorStock = () => {
   const [stock, setStock] = useState([]);
   const [search, setSearch] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchStock = useCallback(async (isManualRefresh = false) => {
+    if (isManualRefresh) setRefreshing(true);
+    try {
+      const res = await api.get('/vendor-portal/stock');
+      setStock(res.data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      if (isManualRefresh) setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
-    api.get('/vendor-portal/stock').then(res => setStock(res.data)).catch(console.error);
-  }, []);
+    fetchStock();
+  }, [fetchStock]);
 
   const getStatusClass = (status) => {
     if (status === 'OK') return 'status-ok';
@@ -24,7 +37,19 @@ const VendorStock = () => {
 
   return (
     <div>
-      <h1 style={{ marginBottom: '1.5rem' }}>Global Stock Overview</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+        <h1 style={{ margin: 0 }}>Global Stock Overview</h1>
+        <button
+          className="btn btn-outline"
+          onClick={() => fetchStock(true)}
+          disabled={refreshing}
+          title="Refresh stock"
+          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+        >
+          <RefreshCw size={16} style={{ animation: refreshing ? 'spin 0.8s linear infinite' : 'none' }} />
+          {refreshing ? 'Refreshing...' : 'Refresh'}
+        </button>
+      </div>
       
       <div style={{ position: 'relative', marginBottom: '1.5rem', maxWidth: '400px' }}>
         <Search size={18} style={{ position: 'absolute', left: '10px', top: '12px', color: 'var(--text-muted)' }} />

@@ -1,16 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import api from '../../utils/api';
+import { RefreshCw } from 'lucide-react';
 
 const VendorAlerts = () => {
   const [alerts, setAlerts] = useState([]);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const fetchAlerts = () => {
-    api.get('/vendor-portal/alerts').then(res => setAlerts(res.data)).catch(console.error);
-  };
+  const fetchAlerts = useCallback(async (isManualRefresh = false) => {
+    if (isManualRefresh) setRefreshing(true);
+    try {
+      const res = await api.get('/vendor-portal/alerts');
+      setAlerts(res.data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      if (isManualRefresh) setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     fetchAlerts();
-  }, []);
+  }, [fetchAlerts]);
 
   const handleStatusUpdate = async (alertId, status) => {
     try {
@@ -23,7 +33,19 @@ const VendorAlerts = () => {
 
   return (
     <div>
-      <h1 style={{ marginBottom: '1.5rem' }}>Active Alerts</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+        <h1 style={{ margin: 0 }}>Active Alerts</h1>
+        <button
+          className="btn btn-outline"
+          onClick={() => fetchAlerts(true)}
+          disabled={refreshing}
+          title="Refresh alerts"
+          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+        >
+          <RefreshCw size={16} style={{ animation: refreshing ? 'spin 0.8s linear infinite' : 'none' }} />
+          {refreshing ? 'Refreshing...' : 'Refresh'}
+        </button>
+      </div>
 
       <div className="table-container">
         <table>

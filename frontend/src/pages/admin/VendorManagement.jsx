@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { getVendors, addVendor, suspendVendor, resendVendorInvite, updateVendorEmail } from '../../utils/api';
 import { Plus, Ban, Mail, RefreshCw, Eye } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -8,12 +8,23 @@ const VendorManagement = () => {
   const [showModal, setShowModal] = useState(false);
   const [showEmailModal, setShowEmailModal] = useState(null); // vendor id
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [formData, setFormData] = useState({ company_name: '', contact_name: '', email: '', phone: '' });
   const [emailData, setEmailData] = useState({ email: '', contact_name: '', phone: '' });
   
   const navigate = useNavigate();
 
-  const fetchVendors = () => getVendors().then(setVendors).catch(console.error);
+  const fetchVendors = useCallback(async (isManualRefresh = false) => {
+    if (isManualRefresh) setRefreshing(true);
+    try {
+      const data = await getVendors();
+      setVendors(data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      if (isManualRefresh) setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     fetchVendors();
@@ -21,7 +32,7 @@ const VendorManagement = () => {
     const onFocus = () => fetchVendors();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, []);
+  }, [fetchVendors]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -93,11 +104,18 @@ const VendorManagement = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <h1>Vendor Management</h1>
-        <div style={{ display: 'flex', gap: '1rem' }}>
-          <button className="btn btn-outline" onClick={fetchVendors}>
-            <RefreshCw size={18} /> Refresh
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+        <h1 style={{ margin: 0 }}>Vendor Management</h1>
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <button
+            className="btn btn-outline"
+            onClick={() => fetchVendors(true)}
+            disabled={refreshing}
+            title="Refresh vendors"
+            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+          >
+            <RefreshCw size={16} style={{ animation: refreshing ? 'spin 0.8s linear infinite' : 'none' }} />
+            {refreshing ? 'Refreshing...' : 'Refresh'}
           </button>
           <button className="btn" onClick={() => setShowModal(true)}>
             <Plus size={18} /> Add Vendor

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { CreditCard, Users, Store, AlertTriangle, Play, Pause, DollarSign, Calendar, Gift } from 'lucide-react';
+import React, { useEffect, useState, useCallback } from 'react';
+import { CreditCard, Users, Store, AlertTriangle, Play, Pause, DollarSign, Calendar, Gift, RefreshCw } from 'lucide-react';
 import api from '../../utils/api';
 
 const SuperAdminBilling = () => {
@@ -8,12 +8,14 @@ const SuperAdminBilling = () => {
   const [vendors, setVendors] = useState([]);
   const [activeTab, setActiveTab] = useState('supermarkets');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   
   // Modals state
   const [editingFee, setEditingFee] = useState({ type: null, id: null, fee: 0, tier: '', note: '' });
 
-  const fetchBilling = async () => {
-    setLoading(true);
+  const fetchBilling = useCallback(async (isManualRefresh = false) => {
+    if (isManualRefresh) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await api.get('/super-admin/billing');
       setSummary(res.data.summary);
@@ -24,12 +26,13 @@ const SuperAdminBilling = () => {
       alert('Failed to load billing data');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchBilling();
-  }, []);
+  }, [fetchBilling]);
 
   const isOverdue = (nextBilling) => {
     if (!nextBilling) return false;
@@ -118,6 +121,16 @@ const SuperAdminBilling = () => {
           <h1 style={{ marginBottom: '0.25rem' }}>Billing & Subscriptions</h1>
           <p style={{ color: 'var(--text-muted)' }}>Manage platform revenue and customer accounts</p>
         </div>
+        <button
+          className="btn btn-outline"
+          onClick={() => fetchBilling(true)}
+          disabled={refreshing}
+          title="Refresh billing data"
+          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+        >
+          <RefreshCw size={16} style={{ animation: refreshing ? 'spin 0.8s linear infinite' : 'none' }} />
+          {refreshing ? 'Refreshing...' : 'Refresh'}
+        </button>
       </div>
 
       {/* Summary Cards */}
