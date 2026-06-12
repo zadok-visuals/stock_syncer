@@ -18,7 +18,6 @@ exports.getStaff = async (req, res) => {
             FROM users 
             WHERE tenant_id = $1 
               AND role = 'SUPERMARKET_STAFF'
-              AND COALESCE(status, 'active') != 'deleted'
             UNION ALL
             SELECT 
                 id as user_id, 
