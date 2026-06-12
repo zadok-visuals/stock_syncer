@@ -24,6 +24,7 @@ import VendorBilling from './pages/vendor/VendorBilling';
 // Super Admin Pages
 import SuperAdminHome from './pages/superadmin/SuperAdminHome';
 import SuperAdminSetup from './pages/SuperAdminSetup';
+import SuperAdminBilling from './pages/superadmin/SuperAdminBilling';
 
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
@@ -77,7 +78,7 @@ const DashboardRouter = () => {
     return (
       <Routes>
         <Route path="/" element={<SuperAdminHome />} />
-        {/* Billing can be added here if needed */}
+        <Route path="billing" element={<SuperAdminBilling />} />
       </Routes>
     );
   }

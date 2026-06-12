@@ -1,7 +1,7 @@
 import React, { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useNavigate, Outlet, Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Package, Users, Contact, Bell, LogOut, CreditCard, User } from 'lucide-react';
+import { LayoutDashboard, Package, Users, Contact, Bell, LogOut, CreditCard, User, Menu } from 'lucide-react';
 
 const roleLabel = (role) => {
     switch(role) {
@@ -18,47 +18,78 @@ const Dashboard = () => {
     const navigate = useNavigate();
     const location = useLocation();
 
+    const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
+    const [showLogoutModal, setShowLogoutModal] = React.useState(false);
+
     if (!user) {
         return <p>Loading...</p>;
     }
 
-    const handleLogout = () => {
+    const handleLogoutClick = () => {
+        setShowLogoutModal(true);
+    };
+
+    const confirmLogout = () => {
         logout();
         navigate('/login');
     };
+
+    const cancelLogout = () => {
+        setShowLogoutModal(false);
+    };
+
+    const closeMobileMenu = () => {
+        setIsMobileMenuOpen(false);
+    };
+
+    // Handle escape key for logout modal
+    React.useEffect(() => {
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape' && showLogoutModal) {
+                cancelLogout();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [showLogoutModal]);
 
     const isActive = (path) => location.pathname === path ? 'active' : '';
 
     return (
         <div className="app-layout">
-            <aside className="sidebar">
+            {/* Mobile Sidebar Overlay */}
+            {isMobileMenuOpen && (
+                <div className="sidebar-overlay" onClick={closeMobileMenu}></div>
+            )}
+
+            <aside className={`sidebar ${isMobileMenuOpen ? 'mobile-open' : ''}`}>
                 <h2>StockSync</h2>
                 <nav>
                     <ul className="sidebar-nav">
                         {user.role === 'SUPERMARKET_ADMIN' && (
                             <>
                                 <li>
-                                    <Link to="/dashboard" className={isActive('/dashboard')}>
+                                    <Link to="/dashboard" className={isActive('/dashboard')} onClick={closeMobileMenu}>
                                         <LayoutDashboard size={20} /> Dashboard Home
                                     </Link>
                                 </li>
                                 <li>
-                                    <Link to="/dashboard/products" className={isActive('/dashboard/products')}>
+                                    <Link to="/dashboard/products" className={isActive('/dashboard/products')} onClick={closeMobileMenu}>
                                         <Package size={20} /> Products
                                     </Link>
                                 </li>
                                 <li>
-                                    <Link to="/dashboard/vendors" className={isActive('/dashboard/vendors')}>
+                                    <Link to="/dashboard/vendors" className={isActive('/dashboard/vendors')} onClick={closeMobileMenu}>
                                         <Contact size={20} /> Vendors
                                     </Link>
                                 </li>
                                 <li>
-                                    <Link to="/dashboard/staff" className={isActive('/dashboard/staff')}>
+                                    <Link to="/dashboard/staff" className={isActive('/dashboard/staff')} onClick={closeMobileMenu}>
                                         <Users size={20} /> Staff Accounts
                                     </Link>
                                 </li>
                                 <li>
-                                    <Link to="/dashboard/alerts" className={isActive('/dashboard/alerts')}>
+                                    <Link to="/dashboard/alerts" className={isActive('/dashboard/alerts')} onClick={closeMobileMenu}>
                                         <Bell size={20} /> Alert Centre
                                     </Link>
                                 </li>
@@ -67,7 +98,7 @@ const Dashboard = () => {
                         
                         {user.role === 'SUPERMARKET_STAFF' && (
                             <li>
-                                <Link to="/dashboard" className={isActive('/dashboard')}>
+                                <Link to="/dashboard" className={isActive('/dashboard')} onClick={closeMobileMenu}>
                                     <Package size={20} /> Stock Update
                                 </Link>
                             </li>
@@ -76,22 +107,22 @@ const Dashboard = () => {
                         {user.role === 'VENDOR' && (
                             <>
                                 <li>
-                                    <Link to="/dashboard" className={isActive('/dashboard')}>
+                                    <Link to="/dashboard" className={isActive('/dashboard')} onClick={closeMobileMenu}>
                                         <LayoutDashboard size={20} /> Vendor Home
                                     </Link>
                                 </li>
                                 <li>
-                                    <Link to="/dashboard/stock" className={isActive('/dashboard/stock')}>
+                                    <Link to="/dashboard/stock" className={isActive('/dashboard/stock')} onClick={closeMobileMenu}>
                                         <Package size={20} /> Global Stock
                                     </Link>
                                 </li>
                                 <li>
-                                    <Link to="/dashboard/alerts" className={isActive('/dashboard/alerts')}>
+                                    <Link to="/dashboard/alerts" className={isActive('/dashboard/alerts')} onClick={closeMobileMenu}>
                                         <Bell size={20} /> Alert Centre
                                     </Link>
                                 </li>
                                 <li>
-                                    <Link to="/dashboard/billing" className={isActive('/dashboard/billing')}>
+                                    <Link to="/dashboard/billing" className={isActive('/dashboard/billing')} onClick={closeMobileMenu}>
                                         <CreditCard size={20} /> Billing & Account
                                     </Link>
                                 </li>
@@ -101,12 +132,12 @@ const Dashboard = () => {
                         {user.role === 'SUPER_ADMIN' && (
                             <>
                                 <li>
-                                    <Link to="/dashboard" className={isActive('/dashboard')}>
+                                    <Link to="/dashboard" className={isActive('/dashboard')} onClick={closeMobileMenu}>
                                         <LayoutDashboard size={20} /> Super Admin Home
                                     </Link>
                                 </li>
                                 <li>
-                                    <Link to="/dashboard/billing" className={isActive('/dashboard/billing')}>
+                                    <Link to="/dashboard/billing" className={isActive('/dashboard/billing')} onClick={closeMobileMenu}>
                                         <CreditCard size={20} /> Platform Billing
                                     </Link>
                                 </li>
@@ -117,7 +148,7 @@ const Dashboard = () => {
 
                 {/* Logout at the very bottom */}
                 <div className="sidebar-footer">
-                    <button className="logout-btn" onClick={handleLogout}>
+                    <button className="logout-btn" onClick={handleLogoutClick}>
                         <LogOut size={20} /> Logout
                     </button>
                 </div>
@@ -127,6 +158,9 @@ const Dashboard = () => {
                 {/* Top Header Bar */}
                 <header className="top-header">
                     <div className="top-header-left">
+                        <button className="mobile-menu-btn" onClick={() => setIsMobileMenuOpen(true)}>
+                            <Menu size={24} />
+                        </button>
                         <h3>Welcome back</h3>
                     </div>
                     <div className="top-header-right">
@@ -146,6 +180,20 @@ const Dashboard = () => {
                     <Outlet />
                 </main>
             </div>
+
+            {/* Logout Confirmation Modal */}
+            {showLogoutModal && (
+                <div className="logout-modal-overlay" onClick={cancelLogout}>
+                    <div className="logout-modal-content" onClick={(e) => e.stopPropagation()}>
+                        <h2>Log Out?</h2>
+                        <p>You are about to log out of StockSync. Any unsaved changes will be lost. Are you sure you want to continue?</p>
+                        <div className="logout-modal-actions">
+                            <button className="btn btn-outline" onClick={cancelLogout}>Cancel</button>
+                            <button className="btn btn-danger" onClick={confirmLogout}>Yes, Log Out</button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
