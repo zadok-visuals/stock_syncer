@@ -121,46 +121,48 @@ const SuperAdminBilling = () => {
       </div>
 
       {/* Summary Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
-        <div className="card" style={{ padding: '1.5rem', display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
-          <div style={{ background: 'rgba(92, 59, 138, 0.1)', padding: '1rem', borderRadius: '12px', color: 'var(--primary)' }}>
-            <DollarSign size={28} />
+      <div className="grid-cards">
+        <div className="modern-stat-card" style={{ borderBottom: '4px solid #16A34A' }}>
+          <div className="modern-stat-card-top">
+            <div className="modern-stat-icon-wrapper" style={{ background: '#DCFCE7', color: '#16A34A' }}>
+              <DollarSign size={20} />
+            </div>
+            <span className="modern-stat-label">Total Platform MRR</span>
+          </div>
+          <p className="modern-stat-value">₦{summary.totalMRR.toLocaleString()}</p>
+        </div>
+
+        <div className="modern-stat-card" style={{ borderBottom: '4px solid #2563EB' }}>
+          <div className="modern-stat-card-top">
+            <div className="modern-stat-icon-wrapper" style={{ background: '#DBEAFE', color: '#2563EB' }}>
+              <Store size={20} />
+            </div>
+            <span className="modern-stat-label">Active Supermarkets</span>
           </div>
           <div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', fontWeight: '500', marginBottom: '0.25rem' }}>Total Platform MRR</p>
-            <h2 className="summary-number" style={{ fontSize: '1.8rem', margin: 0, color: 'var(--text-main)' }}>₦{summary.totalMRR.toLocaleString()}</h2>
+            <p className="modern-stat-value">{summary.activeTenants}</p>
+            <div style={{ color: 'var(--primary)', fontWeight: '600', fontSize: '0.85rem', marginTop: '0.25rem' }}>{summary.trialTenants} on trial</div>
           </div>
         </div>
 
-        <div className="card" style={{ padding: '1.5rem', display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
-          <div style={{ background: 'rgba(34, 197, 94, 0.1)', padding: '1rem', borderRadius: '12px', color: '#22c55e' }}>
-            <Store size={28} />
+        <div className="modern-stat-card" style={{ borderBottom: '4px solid #7C3AED' }}>
+          <div className="modern-stat-card-top">
+            <div className="modern-stat-icon-wrapper" style={{ background: '#EDE9FE', color: '#7C3AED' }}>
+              <Users size={20} />
+            </div>
+            <span className="modern-stat-label">Active Vendors</span>
           </div>
-          <div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', fontWeight: '500', marginBottom: '0.25rem' }}>Active Supermarkets</p>
-            <h2 className="summary-number" style={{ fontSize: '1.8rem', margin: 0, color: 'var(--text-main)' }}>{summary.activeTenants}</h2>
-            <small style={{ color: 'var(--primary)', fontWeight: '600' }}>{summary.trialTenants} on trial</small>
-          </div>
+          <p className="modern-stat-value">{summary.activeVendors}</p>
         </div>
 
-        <div className="card" style={{ padding: '1.5rem', display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
-          <div style={{ background: 'rgba(59, 130, 246, 0.1)', padding: '1rem', borderRadius: '12px', color: '#3b82f6' }}>
-            <Users size={28} />
+        <div className="modern-stat-card" style={{ borderBottom: summary.totalOverdue > 0 ? '4px solid #DC2626' : '4px solid #94A3B8' }}>
+          <div className="modern-stat-card-top">
+            <div className="modern-stat-icon-wrapper" style={{ background: summary.totalOverdue > 0 ? '#FEE2E2' : '#F1F5F9', color: summary.totalOverdue > 0 ? '#DC2626' : '#94A3B8' }}>
+              <AlertTriangle size={20} />
+            </div>
+            <span className="modern-stat-label">Overdue Accounts</span>
           </div>
-          <div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', fontWeight: '500', marginBottom: '0.25rem' }}>Active Vendors</p>
-            <h2 className="summary-number" style={{ fontSize: '1.8rem', margin: 0, color: 'var(--text-main)' }}>{summary.activeVendors}</h2>
-          </div>
-        </div>
-
-        <div className="card" style={{ padding: '1.5rem', display: 'flex', alignItems: 'center', gap: '1.5rem', borderLeft: summary.totalOverdue > 0 ? '4px solid #ef4444' : 'none' }}>
-          <div style={{ background: 'rgba(239, 68, 68, 0.1)', padding: '1rem', borderRadius: '12px', color: '#ef4444' }}>
-            <AlertTriangle size={28} />
-          </div>
-          <div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', fontWeight: '500', marginBottom: '0.25rem' }}>Overdue Accounts</p>
-            <h2 className="summary-number" style={{ fontSize: '1.8rem', margin: 0, color: 'var(--text-main)' }}>{summary.totalOverdue}</h2>
-          </div>
+          <p className="modern-stat-value" style={{ color: summary.totalOverdue > 0 ? '#DC2626' : '#1E293B' }}>{summary.totalOverdue}</p>
         </div>
       </div>
 

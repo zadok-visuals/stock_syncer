@@ -15,22 +15,26 @@ const VendorHome = () => {
     {
       label: 'Connected Supermarkets',
       value: stats.totalSupermarkets,
-      icon: <Store size={22} />,
-      gradient: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      icon: <Store size={20} />,
+      iconBg: '#DBEAFE',
+      iconColor: '#2563EB',
+      borderColor: '#2563EB',
     },
     {
       label: 'Products Tracked',
       value: stats.totalProducts,
-      icon: <Package size={22} />,
-      gradient: 'linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)',
+      icon: <Package size={20} />,
+      iconBg: '#EDE9FE',
+      iconColor: '#7C3AED',
+      borderColor: '#7C3AED',
     },
     {
       label: 'Active Alerts',
       value: stats.activeAlerts,
-      icon: <AlertTriangle size={22} />,
-      gradient: stats.activeAlerts > 0
-        ? 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)'
-        : 'linear-gradient(135deg, #a8edea 0%, #fed6e3 100%)',
+      icon: <AlertTriangle size={20} />,
+      iconBg: '#FEE2E2',
+      iconColor: '#DC2626',
+      borderColor: '#DC2626',
     },
   ];
 
@@ -39,14 +43,14 @@ const VendorHome = () => {
       <h1 style={{ marginBottom: '1.5rem' }}>Vendor Overview</h1>
       <div className="grid-cards">
         {cards.map((card, i) => (
-          <div className="card stat-card" key={i}>
-            <div className="stat-card-icon" style={{ background: card.gradient }}>
-              {card.icon}
+          <div className="modern-stat-card" style={{ borderBottom: `4px solid ${card.borderColor}` }} key={i}>
+            <div className="modern-stat-card-top">
+              <div className="modern-stat-icon-wrapper" style={{ background: card.iconBg, color: card.iconColor }}>
+                {card.icon}
+              </div>
+              <span className="modern-stat-label">{card.label}</span>
             </div>
-            <div className="stat-card-body">
-              <span className="stat-card-label">{card.label}</span>
-              <span className="stat-card-value">{card.value}</span>
-            </div>
+            <p className="modern-stat-value">{card.value}</p>
           </div>
         ))}
       </div>
