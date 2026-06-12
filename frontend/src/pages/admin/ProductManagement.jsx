@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
-import { getProducts, addProduct, bulkUploadCSV, getVendors, bulkInviteVendors } from '../../utils/api';
-import { Upload, Plus, Download, RefreshCw, Filter } from 'lucide-react';
+import { getProducts, addProduct, editProduct, bulkUploadCSV, getVendors, bulkInviteVendors } from '../../utils/api';
+import { Upload, Plus, Download, RefreshCw, Filter, Edit2 } from 'lucide-react';
 
 const ProductManagement = () => {
   const location = useLocation();
@@ -9,10 +9,12 @@ const ProductManagement = () => {
   const [vendors, setVendors] = useState([]);
   const [vendorFilter, setVendorFilter] = useState(location.state?.vendorId || '');
   const [showModal, setShowModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [formData, setFormData] = useState({ name: '', sku: '', category: '', unit: '', vendor_id: '', threshold: 10 });
+  const [editFormData, setEditFormData] = useState({ product_id: '', name: '', sku: '', category: '', unit: '', threshold: 10 });
   const fileInputRef = useRef(null);
 
   const [importSummary, setImportSummary] = useState(null);
@@ -51,6 +53,32 @@ const ProductManagement = () => {
     }
   };
 
+  const openEditModal = (p) => {
+    setEditFormData({
+      product_id: p.product_id,
+      name: p.product_name || '',
+      sku: p.sku || '',
+      category: p.category || '',
+      unit: p.unit || '',
+      threshold: p.threshold || 10
+    });
+    setShowEditModal(true);
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await editProduct(editFormData.product_id, editFormData);
+      setShowEditModal(false);
+      fetchInitialData();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleFileUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -77,9 +105,9 @@ const ProductManagement = () => {
   };
 
   const downloadTemplate = () => {
-    const headers = "name,sku,category,unit,threshold,vendor_name\n";
-    const comments = "# vendor_name: Enter the vendor company name.\n# New vendors will be created automatically if they do not exist.\n# You can add their email and send their invite after the upload.\n";
-    const rows = "Apple,APP-01,Fruit,kg,20,Farm Fresh\nMilk,MLK-01,Dairy,L,15,Dairy Co\nBread,BRD-01,Bakery,loaf,10,Bakers Delight\n";
+    const headers = "name,sku,category,unit,threshold,vendor_name,quantity\n";
+    const comments = "# vendor_name: Enter the vendor company name.\n# quantity: (Optional) Initial or updated stock quantity.\n# New vendors will be created automatically if they do not exist.\n# You can add their email and send their invite after the upload.\n";
+    const rows = "Apple,APP-01,Fruit,kg,20,Farm Fresh,100\nMilk,MLK-01,Dairy,L,15,Dairy Co,50\nBread,BRD-01,Bakery,loaf,10,Bakers Delight,30\n";
     
     const blob = new Blob([comments + headers + rows], { type: 'text/csv' });
     const url = window.URL.createObjectURL(blob);
@@ -184,6 +212,7 @@ const ProductManagement = () => {
               <th>Stock</th>
               <th>Threshold</th>
               <th>Status</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -200,6 +229,11 @@ const ProductManagement = () => {
                     <span className="status-dot"></span>
                     {p.status}
                   </span>
+                </td>
+                <td data-label="Actions">
+                  <button className="btn btn-outline" onClick={() => openEditModal(p)} title="Edit Product">
+                    <Edit2 size={16} />
+                  </button>
                 </td>
               </tr>
             ))}
@@ -247,6 +281,46 @@ const ProductManagement = () => {
                   <><span className="spinner"></span> Saving...</>
                 ) : (
                   'Save Product'
+                )}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showEditModal && (
+        <div className="modal-overlay">
+          <div className="modal-content">
+            <div className="modal-header">
+              <h2>Edit Product</h2>
+              <button className="modal-close" onClick={() => setShowEditModal(false)}>&times;</button>
+            </div>
+            <form onSubmit={handleEditSubmit}>
+              <div className="form-group">
+                <label>Name</label>
+                <input required className="form-control" type="text" value={editFormData.name} onChange={e => setEditFormData({...editFormData, name: e.target.value})} />
+              </div>
+              <div className="form-group">
+                <label>SKU</label>
+                <input className="form-control" type="text" value={editFormData.sku} onChange={e => setEditFormData({...editFormData, sku: e.target.value})} />
+              </div>
+              <div className="form-group">
+                <label>Category</label>
+                <input required className="form-control" type="text" value={editFormData.category} onChange={e => setEditFormData({...editFormData, category: e.target.value})} />
+              </div>
+              <div className="form-group">
+                <label>Unit</label>
+                <input required className="form-control" type="text" placeholder="e.g. kg, box" value={editFormData.unit} onChange={e => setEditFormData({...editFormData, unit: e.target.value})} />
+              </div>
+              <div className="form-group">
+                <label>Threshold</label>
+                <input required className="form-control" type="number" value={editFormData.threshold} onChange={e => setEditFormData({...editFormData, threshold: parseInt(e.target.value)})} />
+              </div>
+              <button type="submit" className="btn" style={{ width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={saving}>
+                {saving ? (
+                  <><span className="spinner"></span> Saving...</>
+                ) : (
+                  'Save Changes'
                 )}
               </button>
             </form>

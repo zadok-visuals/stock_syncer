@@ -53,6 +53,28 @@ exports.addProduct = async (req, res) => {
     }
 };
 
+exports.editProduct = async (req, res) => {
+    try {
+        const { tenantId } = req.user;
+        const { productId } = req.params;
+        const { name, sku, category, unit, threshold } = req.body;
+
+        const result = await db.query(
+            'UPDATE products SET name = $1, sku = $2, category = $3, unit = $4, threshold = $5 WHERE product_id = $6 AND tenant_id = $7 RETURNING *',
+            [name, sku, category, unit, threshold, productId, tenantId]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Product not found or access denied' });
+        }
+
+        res.json({ message: 'Product updated successfully', product: result.rows[0] });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to update product' });
+    }
+};
+
 const { queueAlertEmail } = require('../jobs/email.queue');
 
 exports.updateStock = async (req, res) => {
@@ -180,7 +202,32 @@ exports.bulkUpload = async (req, res) => {
                         [tenantId, productName]
                     );
                     if (dupCheck.rows.length > 0) {
-                        skippedRows.push(`Row ${i+1}: Product ${productName} already exists — skipped to avoid duplicate`);
+                        const existingProdId = dupCheck.rows[0].product_id;
+                        
+                        // Update existing product details (only if provided)
+                        await db.query(
+                            `UPDATE products SET 
+                                sku = COALESCE(NULLIF($1, ''), sku), 
+                                category = COALESCE(NULLIF($2, ''), category), 
+                                unit = COALESCE(NULLIF($3, ''), unit), 
+                                threshold = COALESCE(NULLIF($4, 0), threshold)
+                             WHERE product_id = $5 AND tenant_id = $6`,
+                            [row.sku?.trim(), row.category?.trim(), row.unit?.trim(), isNaN(threshold) ? 0 : threshold, existingProdId, tenantId]
+                        );
+
+                        // If quantity is provided, update stock
+                        if (row.quantity !== undefined && row.quantity.trim() !== '') {
+                            const qty = parseInt(row.quantity, 10);
+                            if (!isNaN(qty) && qty >= 0) {
+                                await db.query(
+                                    'UPDATE stock_levels SET quantity = $1, updated_by = $2, updated_at = CURRENT_TIMESTAMP WHERE product_id = $3 AND tenant_id = $4',
+                                    [qty, req.user.id, existingProdId, tenantId]
+                                );
+                            }
+                        }
+                        
+                        skippedRows.push(`Row ${i+1}: Product ${productName} already exists — updated existing data`);
+                        successCount++;
                         continue;
                     }
                     
@@ -227,9 +274,15 @@ exports.bulkUpload = async (req, res) => {
                         [tenantId, vendorId, productName, row.sku, row.category, row.unit, threshold]
                     );
 
+                    let initialQty = 0;
+                    if (row.quantity !== undefined && row.quantity.trim() !== '') {
+                        const qtyParsed = parseInt(row.quantity, 10);
+                        if (!isNaN(qtyParsed) && qtyParsed >= 0) initialQty = qtyParsed;
+                    }
+
                     await db.query(
-                        'INSERT INTO stock_levels (product_id, tenant_id, quantity, updated_by) VALUES ($1, $2, 0, $3)',
-                        [pRes.rows[0].product_id, tenantId, req.user.id]
+                        'INSERT INTO stock_levels (product_id, tenant_id, quantity, updated_by) VALUES ($1, $2, $3, $4)',
+                        [pRes.rows[0].product_id, tenantId, initialQty, req.user.id]
                     );
                     
                     successCount++;

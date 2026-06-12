@@ -68,6 +68,11 @@ export const addProduct = (product) => fetchWithAuth('/products', {
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(product),
 });
+export const editProduct = (productId, product) => fetchWithAuth(`/products/${productId}`, {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(product),
+});
 export const updateStock = (productId, quantity) => fetchWithAuth(`/products/${productId}/stock`, {
   method: 'PUT',
   headers: { 'Content-Type': 'application/json' },
