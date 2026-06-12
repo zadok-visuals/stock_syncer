@@ -20,7 +20,8 @@ exports.initiatePayment = async (req, res) => {
         res.json({ tx_ref });
     } catch (err) {
         console.error('Error initiating payment:', err);
-        res.status(500).json({ error: 'Failed to initiate payment' });
+        require('fs').appendFileSync('error.log', new Date().toISOString() + ' initiate error: ' + err.stack + '\n');
+        res.status(500).json({ error: 'Failed to initiate payment: ' + err.message });
     }
 };
 

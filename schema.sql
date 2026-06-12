@@ -103,7 +103,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     tx_ref VARCHAR(100) UNIQUE NOT NULL,
     flw_ref VARCHAR(100),
     entity_type VARCHAR(20) NOT NULL CHECK (entity_type IN ('tenant', 'vendor')),
-    entity_id INT NOT NULL,
+    entity_id UUID NOT NULL,
     amount DECIMAL(10,2) NOT NULL,
     currency VARCHAR(10) DEFAULT 'NGN',
     status VARCHAR(20) DEFAULT 'pending', -- pending, successful, failed
