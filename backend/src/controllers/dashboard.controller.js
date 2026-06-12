@@ -55,7 +55,7 @@ exports.getBilling = async (req, res) => {
         }
 
         const query = `
-            SELECT tenant_id, name, subscription_tier, monthly_fee, next_billing_date, trial_ends_at, subscription_status
+            SELECT tenant_id, name, monthly_fee, next_billing_date, trial_ends_at, subscription_status
             FROM tenants
             WHERE tenant_id = $1
         `;

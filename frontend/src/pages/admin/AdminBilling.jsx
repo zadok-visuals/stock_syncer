@@ -53,8 +53,8 @@ const AdminBilling = () => {
         </div>
 
         {parseFloat(billing.monthly_fee || 0) > 0 && (
-          <div style={{ marginBottom: '2rem', padding: '1.5rem', background: 'rgba(37, 99, 235, 0.05)', border: '1px solid var(--primary)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
+          <div style={{ marginBottom: '2rem', padding: '1.5rem', background: 'rgba(37, 99, 235, 0.05)', border: '1px solid var(--primary)', borderRadius: '8px', display: 'flex', flexWrap: 'wrap', gap: '1rem', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ flex: '1 1 200px' }}>
               <h4 style={{ margin: '0 0 0.5rem 0' }}>Settle Subscription</h4>
               <p style={{ margin: 0, color: 'var(--text-muted)' }}>Pay your monthly platform fee to maintain access.</p>
             </div>
