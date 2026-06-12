@@ -106,15 +106,15 @@ const StockUpdate = () => {
           <tbody>
             {filteredProducts.map(p => (
               <tr key={p.product_id}>
-                <td>
+                <td data-label="Status">
                   <div className={`status-badge ${getStatusClass(p.status)}`} style={{ padding: '0.25rem', width: '24px', height: '24px', justifyContent: 'center' }} title={p.status}>
                     <span className="status-dot"></span>
                   </div>
                 </td>
-                <td style={{ fontWeight: '500' }}>{p.product_name}</td>
-                <td>{p.category}</td>
-                <td>{p.vendor_name}</td>
-                <td>
+                <td data-label="Product" style={{ fontWeight: '500' }}>{p.product_name}</td>
+                <td data-label="Category">{p.category}</td>
+                <td data-label="Vendor">{p.vendor_name}</td>
+                <td data-label="Current Stock">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <input 
                       type="number" 

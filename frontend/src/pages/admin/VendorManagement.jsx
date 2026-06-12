@@ -75,17 +75,17 @@ const VendorManagement = () => {
           <tbody>
             {vendors.map(v => (
               <tr key={v.vendor_id}>
-                <td>{v.company_name}</td>
-                <td>{v.contact_name}</td>
-                <td>{v.email}</td>
-                <td>
+                <td data-label="Company">{v.company_name}</td>
+                <td data-label="Contact Name">{v.contact_name}</td>
+                <td data-label="Email">{v.email}</td>
+                <td data-label="Status">
                   <span className={`status-badge ${v.link_status === 'active' ? 'status-ok' : 'status-critical'}`}>
                     <span className="status-dot"></span>
                     {v.link_status}
                   </span>
                 </td>
-                <td>{v.products_count}</td>
-                <td>
+                <td data-label="Products">{v.products_count}</td>
+                <td data-label="Actions">
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     <button className="btn btn-outline" onClick={() => handleResend(v.vendor_id)} title="Resend Invite">
                       <Mail size={16} />

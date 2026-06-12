@@ -58,12 +58,12 @@ const AlertCentre = () => {
               <tr><td colSpan="6" style={{textAlign: 'center'}}>No active alerts.</td></tr>
             ) : alerts.map(a => (
               <tr key={a.alert_id}>
-                <td>{new Date(a.triggered_at).toLocaleString()}</td>
-                <td>{a.product_name}</td>
-                <td style={{ color: 'var(--error)', fontWeight: 'bold' }}>{a.current_stock}</td>
-                <td>{a.threshold}</td>
-                <td>{a.vendor_name}</td>
-                <td>
+                <td data-label="Triggered At">{new Date(a.triggered_at).toLocaleString()}</td>
+                <td data-label="Product">{a.product_name}</td>
+                <td data-label="Current Stock" style={{ color: 'var(--error)', fontWeight: 'bold' }}>{a.current_stock}</td>
+                <td data-label="Threshold">{a.threshold}</td>
+                <td data-label="Vendor">{a.vendor_name}</td>
+                <td data-label="Status">
                   <span className={`status-badge ${a.status === 'pending' ? 'status-critical' : 'status-ok'}`}>
                     {a.status === 'pending' && <AlertTriangle size={14} style={{ marginRight: '4px' }}/>}
                     {a.status.replace('_', ' ')}

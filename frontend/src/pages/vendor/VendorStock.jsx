@@ -52,16 +52,16 @@ const VendorStock = () => {
           <tbody>
             {filtered.map(s => (
               <tr key={s.stock_id}>
-                <td>
+                <td data-label="Status">
                   <span className={`status-badge ${getStatusClass(s.status)}`}>
                     <span className="status-dot"></span>
                     {s.status}
                   </span>
                 </td>
-                <td>{s.supermarket_name}</td>
-                <td style={{ fontWeight: '500' }}>{s.product_name}</td>
-                <td>{s.quantity}</td>
-                <td>{s.threshold}</td>
+                <td data-label="Supermarket">{s.supermarket_name}</td>
+                <td data-label="Product" style={{ fontWeight: '500' }}>{s.product_name}</td>
+                <td data-label="Current Stock">{s.quantity}</td>
+                <td data-label="Threshold">{s.threshold}</td>
               </tr>
             ))}
           </tbody>

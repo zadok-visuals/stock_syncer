@@ -81,16 +81,16 @@ const StaffManagement = () => {
           <tbody>
             {staff.map(s => (
               <tr key={s.user_id}>
-                <td>{s.name}</td>
-                <td>{s.email}</td>
-                <td>
+                <td data-label="Name">{s.name}</td>
+                <td data-label="Email">{s.email}</td>
+                <td data-label="Status">
                   <span className={`status-badge ${s.status === 'active' ? 'status-ok' : (s.status === 'pending' ? 'status-warning' : 'status-critical')}`}>
                     <span className="status-dot"></span>
                     {s.status}
                   </span>
                 </td>
-                <td>{s.last_login ? new Date(s.last_login).toLocaleDateString() : 'Never'}</td>
-                <td>
+                <td data-label="Last Login">{s.last_login ? new Date(s.last_login).toLocaleDateString() : 'Never'}</td>
+                <td data-label="Actions">
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     {s.is_pending && (
                       <button className="btn btn-outline" onClick={() => handleResend(s.user_id)} title="Resend Invite">

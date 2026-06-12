@@ -113,16 +113,16 @@ const SuperAdminHome = () => {
           <tbody>
             {tenants.map(t => (
               <tr key={t.tenant_id}>
-                <td>{t.name}</td>
-                <td>
+                <td data-label="Supermarket Name">{t.name}</td>
+                <td data-label="Status">
                   <span className={`status-badge ${t.subscription_status === 'active' ? 'status-ok' : 'status-critical'}`}>
                     {t.subscription_status}
                   </span>
                 </td>
-                <td>{t.vendor_count}</td>
-                <td>{t.product_count}</td>
-                <td>{new Date(t.created_at).toLocaleDateString()}</td>
-                <td style={{ display: 'flex', gap: '0.5rem' }}>
+                <td data-label="Vendors">{t.vendor_count}</td>
+                <td data-label="Products">{t.product_count}</td>
+                <td data-label="Joined Date">{new Date(t.created_at).toLocaleDateString()}</td>
+                <td data-label="Actions" style={{ display: 'flex', gap: '0.5rem' }}>
                   <button className="btn" style={{ background: 'var(--primary-light)', color: 'white' }} onClick={() => handleFreeTrial(t.tenant_id)}>
                     <Gift size={16} /> Trial
                   </button>

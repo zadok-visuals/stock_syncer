@@ -90,13 +90,13 @@ const ProductManagement = () => {
           <tbody>
             {products.map(p => (
               <tr key={p.product_id}>
-                <td>{p.product_name}</td>
-                <td>{p.sku}</td>
-                <td>{p.category}</td>
-                <td>{p.vendor_name}</td>
-                <td>{p.quantity} {p.unit}</td>
-                <td>{p.threshold}</td>
-                <td>
+                <td data-label="Name">{p.product_name}</td>
+                <td data-label="SKU">{p.sku}</td>
+                <td data-label="Category">{p.category}</td>
+                <td data-label="Vendor">{p.vendor_name}</td>
+                <td data-label="Stock">{p.quantity} {p.unit}</td>
+                <td data-label="Threshold">{p.threshold}</td>
+                <td data-label="Status">
                   <span className={`status-badge ${getStatusClass(p.status)}`}>
                     <span className="status-dot"></span>
                     {p.status}

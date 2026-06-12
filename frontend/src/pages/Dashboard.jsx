@@ -63,7 +63,17 @@ const Dashboard = () => {
             )}
 
             <aside className={`sidebar ${isMobileMenuOpen ? 'mobile-open' : ''}`}>
-                <h2>StockSync</h2>
+                <div style={{ paddingBottom: '1rem', marginBottom: '1.5rem', borderBottom: '1px solid rgba(255,255,255,0.2)' }}>
+                    <div className="user-info" style={{ gap: '1rem' }}>
+                        <div className="user-avatar" style={{ width: '40px', height: '40px' }}>
+                            <User size={20} />
+                        </div>
+                        <div className="user-details" style={{ color: 'white' }}>
+                            <span className="user-name" style={{ color: 'white', fontSize: '1rem' }}>{user.name}</span>
+                            <span className="user-role" style={{ color: 'rgba(255,255,255,0.8)' }}>{roleLabel(user.role)}</span>
+                        </div>
+                    </div>
+                </div>
                 <nav>
                     <ul className="sidebar-nav">
                         {user.role === 'SUPERMARKET_ADMIN' && (
@@ -161,18 +171,10 @@ const Dashboard = () => {
                         <button className="mobile-menu-btn" onClick={() => setIsMobileMenuOpen(true)}>
                             <Menu size={24} />
                         </button>
-                        <h3>Welcome back</h3>
+                        <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700 }}>StockSync</h2>
                     </div>
                     <div className="top-header-right">
-                        <div className="user-info">
-                            <div className="user-avatar">
-                                <User size={18} />
-                            </div>
-                            <div className="user-details">
-                                <span className="user-name">{user.name}</span>
-                                <span className="user-role">{roleLabel(user.role)}</span>
-                            </div>
-                        </div>
+                        {/* Empty on purpose as user info is now in sidebar */}
                     </div>
                 </header>
 

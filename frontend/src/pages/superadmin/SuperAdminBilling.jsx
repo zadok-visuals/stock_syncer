@@ -113,7 +113,7 @@ const SuperAdminBilling = () => {
           </div>
           <div>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', fontWeight: '500', marginBottom: '0.25rem' }}>Total Platform MRR</p>
-            <h2 style={{ fontSize: '1.8rem', margin: 0, color: 'var(--text-main)' }}>₦{summary.totalMRR.toLocaleString()}</h2>
+            <h2 className="summary-number" style={{ fontSize: '1.8rem', margin: 0, color: 'var(--text-main)' }}>₦{summary.totalMRR.toLocaleString()}</h2>
           </div>
         </div>
 
@@ -123,7 +123,7 @@ const SuperAdminBilling = () => {
           </div>
           <div>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', fontWeight: '500', marginBottom: '0.25rem' }}>Active Supermarkets</p>
-            <h2 style={{ fontSize: '1.8rem', margin: 0, color: 'var(--text-main)' }}>{summary.activeTenants}</h2>
+            <h2 className="summary-number" style={{ fontSize: '1.8rem', margin: 0, color: 'var(--text-main)' }}>{summary.activeTenants}</h2>
             <small style={{ color: 'var(--primary)', fontWeight: '600' }}>{summary.trialTenants} on trial</small>
           </div>
         </div>
@@ -134,7 +134,7 @@ const SuperAdminBilling = () => {
           </div>
           <div>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', fontWeight: '500', marginBottom: '0.25rem' }}>Active Vendors</p>
-            <h2 style={{ fontSize: '1.8rem', margin: 0, color: 'var(--text-main)' }}>{summary.activeVendors}</h2>
+            <h2 className="summary-number" style={{ fontSize: '1.8rem', margin: 0, color: 'var(--text-main)' }}>{summary.activeVendors}</h2>
           </div>
         </div>
 
@@ -144,7 +144,7 @@ const SuperAdminBilling = () => {
           </div>
           <div>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', fontWeight: '500', marginBottom: '0.25rem' }}>Overdue Accounts</p>
-            <h2 style={{ fontSize: '1.8rem', margin: 0, color: 'var(--text-main)' }}>{summary.totalOverdue}</h2>
+            <h2 className="summary-number" style={{ fontSize: '1.8rem', margin: 0, color: 'var(--text-main)' }}>{summary.totalOverdue}</h2>
           </div>
         </div>
       </div>
@@ -194,18 +194,18 @@ const SuperAdminBilling = () => {
                 
                 return (
                 <tr key={t.tenant_id} style={{ background: overdue ? 'rgba(239, 68, 68, 0.05)' : 'none' }}>
-                  <td>
+                  <td data-label="Supermarket">
                     <strong>{t.name}</strong><br/>
                     <small>Joined: {new Date(t.created_at).toLocaleDateString()}</small>
                   </td>
-                  <td>{t.admin_email || 'N/A'}</td>
-                  <td>
+                  <td data-label="Contact Email">{t.admin_email || 'N/A'}</td>
+                  <td data-label="Status">
                     <span className={`status-badge ${t.subscription_status === 'active' && !onTrial ? 'status-ok' : (onTrial ? 'status-pending' : 'status-critical')}`}>
                       {onTrial ? 'Trial' : t.subscription_status}
                     </span>
                     {onTrial && <div style={{ fontSize: '0.75rem', marginTop: '0.25rem' }}>Ends: {new Date(t.trial_ends_at).toLocaleDateString()}</div>}
                   </td>
-                  <td>
+                  <td data-label="Monthly Fee">
                     ₦{parseFloat(t.monthly_fee || 0).toLocaleString()}
                     <button 
                       onClick={() => setEditingFee({ type: 'tenant', id: t.tenant_id, fee: parseFloat(t.monthly_fee || 0), note: '' })}
@@ -214,7 +214,7 @@ const SuperAdminBilling = () => {
                       Edit Fee
                     </button>
                   </td>
-                  <td>
+                  <td data-label="Billing Cycle">
                     {t.last_payment_date ? <small style={{display:'block'}}>Last: {new Date(t.last_payment_date).toLocaleDateString()}</small> : <small style={{display:'block', color: 'var(--text-muted)'}}>Last: Never</small>}
                     {t.next_billing_date ? (
                         <small style={{display:'block', color: overdue ? '#ef4444' : 'inherit', fontWeight: overdue ? 'bold' : 'normal'}}>
@@ -223,7 +223,7 @@ const SuperAdminBilling = () => {
                         </small>
                     ) : <small style={{display:'block'}}>Next: Not Set</small>}
                   </td>
-                  <td style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <td data-label="Actions" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                     <button className="btn" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => handleMarkPaid('tenant', t.tenant_id)}>
                       <DollarSign size={14} style={{ marginRight: '4px' }} /> Mark Paid
                     </button>

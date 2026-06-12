@@ -40,16 +40,16 @@ const VendorAlerts = () => {
           <tbody>
             {alerts.map(a => (
               <tr key={a.alert_id}>
-                <td>{new Date(a.triggered_at).toLocaleString()}</td>
-                <td>{a.supermarket_name}</td>
-                <td>{a.product_name}</td>
-                <td style={{ color: 'var(--error)', fontWeight: 'bold' }}>{a.current_stock} / {a.threshold}</td>
-                <td>
+                <td data-label="Time">{new Date(a.triggered_at).toLocaleString()}</td>
+                <td data-label="Supermarket">{a.supermarket_name}</td>
+                <td data-label="Product">{a.product_name}</td>
+                <td data-label="Stock" style={{ color: 'var(--error)', fontWeight: 'bold' }}>{a.current_stock} / {a.threshold}</td>
+                <td data-label="Status">
                   <span className={`status-badge ${a.status === 'pending' ? 'status-critical' : 'status-ok'}`}>
                     {a.status.replace('_', ' ')}
                   </span>
                 </td>
-                <td>
+                <td data-label="Action">
                   <select 
                     className="form-control" 
                     value={a.status} 

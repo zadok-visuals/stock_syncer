@@ -56,9 +56,19 @@ body {
   line-height: 1.6;
 }
 
-h1, h2, h3, h4 { color: var(--primary); margin-bottom: 1rem; }
+h1, h2, h3, h4 { 
+  color: var(--primary); 
+  margin-bottom: 1rem; 
+  line-height: 1.2;
+  font-weight: 700;
+}
 a { color: var(--primary); text-decoration: none; }
 a:hover { text-decoration: underline; }
+
+/* Add class for any other summary numbers to enforce 600 weight */
+.summary-number {
+  font-weight: 600 !important;
+}
 
 /* Mobile Sidebar and Layout Adjustments */
 .mobile-menu-btn {
@@ -91,10 +101,12 @@ a:hover { text-decoration: underline; }
     top: 0;
     bottom: 0;
     left: 0;
-    width: 250px;
+    width: 280px;
     transform: translateX(-100%);
     transition: transform 0.3s ease;
     z-index: 100;
+    background-color: var(--primary); /* Solid background */
+    overflow-y: auto; /* Scrollable if content overflows */
   }
 
   .sidebar.mobile-open {
@@ -227,7 +239,7 @@ a:hover { text-decoration: underline; }
 
 .auth-split-left-content h1 {
   font-size: 2.2rem;
-  font-weight: 800;
+  font-weight: 700;
   margin-bottom: 1rem;
   line-height: 1.2;
   color: #ffffff;  /* Override global h1 colour which is var(--primary) */
@@ -393,7 +405,7 @@ a:hover { text-decoration: underline; }
 }
 
 @media (min-width: 768px) {
-  .sidebar { width: 250px; min-height: 100vh; }
+  .sidebar { width: 280px; min-height: 100vh; overflow-y: auto; }
 }
 
 .sidebar h2 {
@@ -405,9 +417,11 @@ a:hover { text-decoration: underline; }
 
 .sidebar nav { flex: 1; }
 
-.sidebar-nav { list-style: none; display: flex; flex-direction: row; gap: 1rem; overflow-x: auto; }
-@media (min-width: 768px) {
-  .sidebar-nav { flex-direction: column; gap: 0; overflow-x: visible; }
+.sidebar-nav { 
+  list-style: none; 
+  display: flex; 
+  flex-direction: column; 
+  gap: 0; 
 }
 
 .sidebar-nav li { margin-bottom: 0.25rem; }
@@ -422,10 +436,11 @@ a:hover { text-decoration: underline; }
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.7rem 0.75rem;
+  padding: 14px 20px; /* Comfortable vertical padding requested */
   border-radius: 6px;
   white-space: nowrap;
   transition: all 0.15s ease;
+  box-sizing: border-box;
 }
 
 .sidebar-nav a:hover, .sidebar-nav a.active {
@@ -438,7 +453,7 @@ a:hover { text-decoration: underline; }
 .sidebar-footer {
   border-top: 1px solid rgba(255,255,255,0.15);
   padding-top: 1rem;
-  margin-top: 1rem;
+  margin-top: auto; /* Pushes the logout button to the bottom */
 }
 
 .logout-btn {
@@ -557,7 +572,7 @@ a:hover { text-decoration: underline; }
   .grid-cards { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 }
 
-.stat-value { font-size: 2rem; font-weight: bold; color: var(--primary); }
+.stat-value { font-size: 2rem; font-weight: 600; color: var(--primary); }
 
 /* Stat Cards (Vendor Overview, etc.) */
 .stat-card {
@@ -597,7 +612,7 @@ a:hover { text-decoration: underline; }
 
 .stat-card-value {
   font-size: 1.75rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-main);
   line-height: 1;
 }
@@ -663,6 +678,68 @@ th {
 }
 
 tr:last-child td { border-bottom: none; }
+
+@media (max-width: 768px) {
+  .table-container {
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  
+  table, thead, tbody, th, td, tr {
+    display: block;
+  }
+  
+  thead tr {
+    display: none;
+  }
+  
+  tr {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 1rem;
+    padding: 1.25rem;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+  }
+  
+  td {
+    border: none !important;
+    padding: 0.4rem 0 !important;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  td:first-child {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--primary);
+    padding-bottom: 0.75rem !important;
+    border-bottom: 1px solid var(--border) !important;
+    margin-bottom: 0.5rem;
+  }
+
+  td:last-child {
+    margin-top: 0.5rem;
+    padding-top: 0.75rem !important;
+    border-top: 1px dashed var(--border) !important;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  /* Apply data-label if present */
+  td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    font-weight: 600;
+    letter-spacing: 0.05em;
+  }
+}
 
 /* Status Indicators */
 .status-badge {
