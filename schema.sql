@@ -95,6 +95,24 @@ END;
 $$ LANGUAGE plpgsql;
 
 -- ───────────────────────────────────────────
+-- PAYMENTS / TRANSACTIONS TABLE
+-- ───────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS transactions (
+    transaction_id SERIAL PRIMARY KEY,
+    tx_ref VARCHAR(100) UNIQUE NOT NULL,
+    flw_ref VARCHAR(100),
+    entity_type VARCHAR(20) NOT NULL CHECK (entity_type IN ('tenant', 'vendor')),
+    entity_id INT NOT NULL,
+    amount DECIMAL(10,2) NOT NULL,
+    currency VARCHAR(10) DEFAULT 'NGN',
+    status VARCHAR(20) DEFAULT 'pending', -- pending, successful, failed
+    payment_type VARCHAR(50),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ───────────────────────────────────────────
 -- USERS TABLE — add missing columns only
 -- ───────────────────────────────────────────
 

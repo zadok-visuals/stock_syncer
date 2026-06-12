@@ -1,12 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../utils/api';
+import { AuthContext } from '../../context/AuthContext';
+import PayButton from '../../components/PayButton';
 import { CreditCard, CheckCircle, Package } from 'lucide-react';
 
 const VendorBilling = () => {
+  const { user } = React.useContext(AuthContext);
   const [billing, setBilling] = useState(null);
 
-  useEffect(() => {
+  const fetchBilling = () => {
     api.get('/vendor-portal/billing').then(res => setBilling(res.data)).catch(console.error);
+  };
+
+  useEffect(() => {
+    fetchBilling();
   }, []);
 
   if (!billing) return <div style={{ padding: '2rem', textAlign: 'center' }}><span className="spinner"></span> Loading Billing Data...</div>;
@@ -57,6 +64,23 @@ const VendorBilling = () => {
             <h3 style={{ margin: '0.5rem 0 0 0' }}>{subscription.billing_date ? new Date(subscription.billing_date).toLocaleDateString() : 'Not Set'}</h3>
           </div>
         </div>
+
+        {parseFloat(subscription.amount || 0) > 0 && (
+          <div style={{ marginBottom: '2rem', padding: '1.5rem', background: 'rgba(37, 99, 235, 0.05)', border: '1px solid var(--primary)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <h4 style={{ margin: '0 0 0.5rem 0' }}>Settle Subscription</h4>
+              <p style={{ margin: 0, color: 'var(--text-muted)' }}>Pay your monthly fee to keep your account active.</p>
+            </div>
+            <PayButton 
+              entityId={user?.vendorId} 
+              entityType="vendor" 
+              amount={subscription.amount} 
+              email={user?.email} 
+              name={user?.name}
+              onPaymentSuccess={fetchBilling}
+            />
+          </div>
+        )}
 
         <div>
           <h4>Included in your plan:</h4>

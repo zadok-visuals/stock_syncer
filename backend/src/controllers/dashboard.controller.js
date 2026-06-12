@@ -46,3 +46,28 @@ exports.getStats = async (req, res) => {
         res.status(500).json({ error: 'Failed to fetch dashboard stats' });
     }
 };
+
+exports.getBilling = async (req, res) => {
+    try {
+        const { tenantId } = req.user;
+        if (!tenantId) {
+            return res.status(403).json({ error: 'Tenant ID is required' });
+        }
+
+        const query = `
+            SELECT tenant_id, name, subscription_tier, monthly_fee, next_billing_date, trial_ends_at, subscription_status
+            FROM tenants
+            WHERE tenant_id = $1
+        `;
+        const result = await db.query(query, [tenantId]);
+        
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Tenant not found' });
+        }
+
+        res.json(result.rows[0]);
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to fetch billing info' });
+    }
+};

@@ -8,5 +8,6 @@ router.use(verifyToken);
 
 // Accessible by Supermarket Admin
 router.get('/stats', checkRole(['SUPERMARKET_ADMIN']), dashboardController.getStats);
+router.get('/billing', checkRole(['SUPERMARKET_ADMIN']), dashboardController.getBilling);
 
 module.exports = router;

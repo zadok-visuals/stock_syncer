@@ -122,6 +122,11 @@ const Dashboard = () => {
                                         <Bell size={20} /> Alert Centre
                                     </Link>
                                 </li>
+                                <li>
+                                    <Link to="/dashboard/billing" className={isActive('/dashboard/billing')} onClick={closeMobileMenu}>
+                                        <CreditCard size={20} /> Platform Billing
+                                    </Link>
+                                </li>
                             </>
                         )}
                         
