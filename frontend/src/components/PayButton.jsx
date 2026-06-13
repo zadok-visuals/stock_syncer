@@ -1,10 +1,20 @@
-import React, { useState } from 'react';
-import { useFlutterwave, closePaymentModal } from 'flutterwave-react-v3';
+import React, { useState, useEffect } from 'react';
 import api from '../utils/api';
 
 const PayButton = ({ entityId, entityType, amount, email, name, onPaymentSuccess }) => {
     const [loading, setLoading] = useState(false);
     const [status, setStatus] = useState(null); // null | 'success' | 'error'
+
+    // Load the Flutterwave script dynamically
+    useEffect(() => {
+        if (!document.getElementById('flutterwave-script')) {
+            const script = document.createElement('script');
+            script.id = 'flutterwave-script';
+            script.src = 'https://checkout.flutterwave.com/v3.js';
+            script.async = true;
+            document.body.appendChild(script);
+        }
+    }, []);
 
     const initiatePayment = async () => {
         if (loading) return;
@@ -94,8 +104,6 @@ const PayButton = ({ entityId, entityType, amount, email, name, onPaymentSuccess
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
-            {/* Added fallback to ensure the Flutterwave script is loaded */}
-            <script src="https://checkout.flutterwave.com/v3.js"></script>
             <button
                 className="btn btn-primary"
                 onClick={initiatePayment}
