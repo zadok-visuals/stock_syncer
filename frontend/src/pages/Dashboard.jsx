@@ -199,7 +199,7 @@ const Dashboard = () => {
 
             <div className="main-area">
                 {/* Top Header Bar */}
-                <header className="top-header">
+                <header className={`top-header ${!isMobileMenuOpen ? 'mobile-nav-primary' : ''}`}>
                     <div className="top-header-left">
                         <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700 }}>StockSync</h2>
                     </div>

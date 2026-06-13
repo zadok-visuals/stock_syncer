@@ -387,6 +387,233 @@ a:hover { text-decoration: underline; }
   }
 }
 
+.mobile-brand-header {
+  display: none;
+}
+.mobile-title-container {
+  display: none;
+}
+.desktop-title-container {
+  display: block;
+}
+.btn-login {
+  width: 100%;
+  padding: 0.85rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.register-link-text {
+  text-align: center;
+  margin-top: 2rem;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+.register-link-text a {
+  font-weight: 600;
+}
+.custom-checkbox-input {
+  display: inline-block;
+  margin-right: 0.5rem;
+}
+
+@media (max-width: 767px) {
+  .auth-split-right {
+    min-height: 100vh;
+    background-image: none;
+    background-color: #F5F3FF;
+    display: flex;
+    flex-direction: column;
+    padding: 16px 0;
+    justify-content: flex-start;
+  }
+  .mobile-auth-wrapper {
+    margin: auto 0;
+    width: 100%;
+  }
+  .mobile-brand-header {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 36px 16px 20px 16px;
+    background: transparent;
+  }
+  .mobile-brand-logo {
+    color: var(--primary);
+    font-weight: 800;
+    font-size: 28px;
+    letter-spacing: -0.5px;
+  }
+  .mobile-brand-tagline {
+    color: #7C6FAF;
+    font-size: 13px;
+    font-weight: 400;
+    margin-top: 8px;
+  }
+  .auth-split-form-container {
+    background: #FFFFFF;
+    border-radius: 24px;
+    padding: 24px;
+    border: 1px solid #E9E4FF;
+    margin: 0 12px 0 12px;
+    box-shadow: none;
+    display: flex;
+    flex-direction: column;
+  }
+  .mobile-title-container {
+    display: block;
+    margin-bottom: 28px;
+  }
+  .mobile-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: #1E293B;
+    margin: 0 0 4px 0;
+  }
+  .mobile-subtitle {
+    font-size: 14px;
+    color: #64748B;
+    margin: 0;
+  }
+  .desktop-title-container {
+    display: none;
+  }
+  
+  /* Mobile Form Fields */
+  .auth-split-form-container .form-group {
+    margin-bottom: 16px !important;
+  }
+  .auth-split-form-container .auth-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #64748B;
+    margin-bottom: 6px;
+    display: block;
+  }
+  .auth-split-form-container .auth-input {
+    background: #F8F7FF;
+    border: 1.5px solid #E2D9F3;
+    border-radius: 10px;
+    height: 48px;
+    padding: 0 16px;
+    font-size: 15px;
+    color: #1E293B;
+    transition: border-color 0.2s;
+  }
+  .auth-split-form-container .auth-input:focus {
+    border-color: var(--primary);
+    background: #F8F7FF;
+    outline: none;
+    box-shadow: none;
+  }
+  
+  /* Password input component overrides for mobile */
+  .auth-split-form-container .password-input-wrapper input {
+    background: transparent;
+    border: none;
+    height: 100%;
+  }
+  .auth-split-form-container .password-input-wrapper {
+    background: #F8F7FF;
+    border: 1.5px solid #E2D9F3;
+    border-radius: 10px;
+    height: 48px;
+    padding: 0;
+  }
+  .auth-split-form-container .password-input-wrapper:focus-within {
+    border-color: var(--primary);
+  }
+
+  /* Button */
+  .btn-login {
+    background: linear-gradient(135deg, #6D28D9, #5B21B6);
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+    height: 50px;
+    border-radius: 12px;
+    border: none;
+    margin-top: 24px;
+    padding: 0;
+  }
+  .btn-login:active {
+    opacity: 0.9;
+  }
+  .btn-disabled-style {
+    opacity: 0.6;
+  }
+  
+  /* Bottom Link */
+  .register-link-text {
+    font-size: 14px;
+    color: #64748B;
+    margin-top: 16px;
+  }
+  .register-link-text a {
+    color: var(--primary);
+  }
+  
+  /* Custom Checkbox */
+  .custom-checkbox-container {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .custom-checkbox-input {
+    opacity: 0;
+    position: absolute;
+    width: 0;
+    height: 0;
+  }
+  .custom-checkbox-label {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    cursor: pointer;
+  }
+  .custom-checkbox-box {
+    min-width: 20px;
+    width: 20px;
+    height: 20px;
+    border: 2px solid #C4B5FD;
+    background: white;
+    border-radius: 4px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-top: 2px;
+    transition: all 0.2s;
+  }
+  .custom-checkbox-input:checked + .custom-checkbox-label .custom-checkbox-box {
+    background: var(--primary);
+    border-color: var(--primary);
+  }
+  .custom-checkbox-input:checked + .custom-checkbox-label .custom-checkbox-box::after {
+    content: '';
+    width: 5px;
+    height: 10px;
+    border: solid white;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    margin-bottom: 2px;
+  }
+  .custom-checkbox-text {
+    font-size: 13px;
+    color: #64748B;
+    line-height: 1.5;
+  }
+  .custom-checkbox-text a {
+    color: var(--primary);
+    font-weight: 600;
+    text-decoration: none;
+  }
+}
+
 .app-layout {
   display: flex;
   min-height: 100vh;
@@ -515,6 +742,18 @@ a:hover { text-decoration: underline; }
     padding: 0.75rem 2rem; 
     width: calc(100% - 280px);
     left: 280px;
+  }
+}
+
+@media (max-width: 767px) {
+  .top-header.mobile-nav-primary {
+    background-color: var(--primary);
+    color: white;
+    border-bottom: none;
+  }
+  .top-header.mobile-nav-primary h2,
+  .top-header.mobile-nav-primary .mobile-menu-btn {
+    color: white;
   }
 }
 
@@ -884,4 +1123,64 @@ tr:last-child td { border-bottom: none; }
   font-size: 1.5rem;
   cursor: pointer;
   color: var(--text-muted);
+}
+
+/* Cookie Banner Redesign */
+.cookie-banner-container {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #1E293B;
+  color: white;
+  padding: 16px 20px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 9999;
+}
+.cookie-banner-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  gap: 16px;
+}
+.cookie-banner-text {
+  font-size: 13px;
+  font-weight: 400;
+  margin: 0;
+  line-height: 1.5;
+}
+.cookie-banner-link {
+  color: #A78BFA;
+  text-decoration: underline;
+}
+.cookie-btn {
+  background-color: #5B21B6;
+  color: white;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 24px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  min-width: 120px;
+  text-align: center;
+}
+.cookie-btn:hover {
+  background-color: #4C1D95;
+}
+
+@media (max-width: 767px) {
+  .cookie-banner-content {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .cookie-btn {
+    width: 100%;
+  }
 }

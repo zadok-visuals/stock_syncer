@@ -38,8 +38,20 @@ const Login = () => {
       </div>
       
       <div className="auth-split-right">
-        <div className="auth-split-form-container">
-          <h2>Sign in to StockSync</h2>
+        <div className="mobile-auth-wrapper">
+          <div className="mobile-brand-header">
+            <div className="mobile-brand-logo">StockSync</div>
+            <div className="mobile-brand-tagline">Keep your shelves full, automatically.</div>
+          </div>
+
+          <div className="auth-split-form-container">
+            <div className="desktop-title-container">
+              <h2 className="desktop-title">Sign in to StockSync</h2>
+            </div>
+            <div className="mobile-title-container">
+              <h2 className="mobile-title">Welcome back</h2>
+              <p className="mobile-subtitle">Sign in to your account</p>
+            </div>
           
           {error && <div className="alert alert-error">{error}</div>}
           
@@ -66,7 +78,7 @@ const Login = () => {
               />
             </div>
             
-            <button type="submit" className="btn" style={{ width: '100%', padding: '0.85rem', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={loading}>
+            <button type="submit" className="btn btn-login" disabled={loading}>
               {loading ? (
                 <><span className="spinner"></span> Signing in...</>
               ) : (
@@ -74,10 +86,11 @@ const Login = () => {
               )}
             </button>
 
-            <p style={{ textAlign: 'center', marginTop: '2rem', fontSize: '0.9rem', color: 'var(--text)' }}>
-              Don't have an account? <Link to="/register" style={{ fontWeight: '600' }}>Register here</Link>
+            <p className="register-link-text">
+              Don't have an account? <Link to="/register">Register here</Link>
             </p>
           </form>
+          </div>
         </div>
       </div>
     </div>

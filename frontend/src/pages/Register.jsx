@@ -21,7 +21,7 @@ const Register = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!termsAccepted) {
-      setError('You must accept the Terms of Service and Privacy Policy.');
+      setError('Please accept the terms to continue');
       return;
     }
     setError('');
@@ -71,8 +71,20 @@ const Register = () => {
       </div>
       
       <div className="auth-split-right">
-        <div className="auth-split-form-container">
-          <h2>Create your account</h2>
+        <div className="mobile-auth-wrapper">
+          <div className="mobile-brand-header">
+            <div className="mobile-brand-logo">StockSync</div>
+            <div className="mobile-brand-tagline">Keep your shelves full, automatically.</div>
+          </div>
+
+          <div className="auth-split-form-container">
+            <div className="desktop-title-container">
+              <h2 className="desktop-title">Create your account</h2>
+            </div>
+            <div className="mobile-title-container">
+              <h2 className="mobile-title">Create your account</h2>
+              <p className="mobile-subtitle">Set up your supermarket on StockSync</p>
+            </div>
         
         {error && <div className="alert alert-error">{error}</div>}
         
@@ -112,19 +124,7 @@ const Register = () => {
             />
           </div>
 
-          <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-            <label htmlFor="role" className="auth-label">Account Type</label>
-            <select 
-              id="role"
-              className="form-control auth-input"
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              disabled={presetRole === 'VENDOR'} // Lock it if invited as vendor
-            >
-              <option value="SUPERMARKET_ADMIN">Supermarket Admin</option>
-              {presetRole === 'VENDOR' && <option value="VENDOR">Vendor</option>}
-            </select>
-          </div>
+          <input type="hidden" name="role" value={role} />
 
           {role === 'SUPERMARKET_ADMIN' && (
             <div className="form-group" style={{ marginBottom: '1.5rem' }}>
@@ -146,20 +146,37 @@ const Register = () => {
               To register as a Vendor, you must first be invited by a supermarket. Use the same email address that the supermarket used to invite you.
             </div>
           )}
-          <div className="auth-terms-row">
+          <div className="auth-terms-row custom-checkbox-container">
             <input 
               type="checkbox" 
               id="terms" 
               checked={termsAccepted}
-              onChange={(e) => setTermsAccepted(e.target.checked)}
-              required
+              onChange={(e) => {
+                setTermsAccepted(e.target.checked);
+                if (e.target.checked && error === 'Please accept the terms to continue') {
+                  setError('');
+                }
+              }}
+              className="custom-checkbox-input"
             />
-            <label htmlFor="terms" className="auth-terms-label">
-              I have read and agree to the <a href="/terms-of-service" target="_blank" rel="noreferrer">Terms of Service</a> and <a href="/privacy-policy" target="_blank" rel="noreferrer">Privacy Policy</a>.
+            <label htmlFor="terms" className="custom-checkbox-label">
+              <span className="custom-checkbox-box"></span>
+              <span className="custom-checkbox-text">
+                I have read and agree to the <a href="/terms-of-service" target="_blank" rel="noreferrer">Terms of Service</a> and <a href="/privacy-policy" target="_blank" rel="noreferrer">Privacy Policy</a>.
+              </span>
             </label>
           </div>
           
-          <button type="submit" className="btn" style={{ width: '100%', padding: '0.85rem', marginTop: '1rem', display: 'flex', justifyContent: 'center', alignItems: 'center' }} disabled={loading || !termsAccepted}>
+          <button 
+            type="submit" 
+            className={`btn btn-login ${error === 'Please accept the terms to continue' ? 'btn-disabled-style' : ''}`} 
+            disabled={loading}
+            onClick={() => {
+              if (!termsAccepted) {
+                setError('Please accept the terms to continue');
+              }
+            }}
+          >
             {loading ? (
               <><span className="spinner"></span> Creating Account...</>
             ) : (
@@ -167,10 +184,11 @@ const Register = () => {
             )}
           </button>
 
-          <p style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.9rem', color: 'var(--text)' }}>
-            Already have an account? <Link to="/login" style={{ fontWeight: '600' }}>Sign in</Link>
+          <p className="register-link-text">
+            Already have an account? <Link to="/login">Sign in</Link>
           </p>
         </form>
+        </div>
         </div>
       </div>
     </div>

@@ -43,7 +43,7 @@ const VendorHome = () => {
       <h1 style={{ marginBottom: '1.5rem' }}>Vendor Overview</h1>
       <div className="grid-cards">
         {cards.map((card, i) => (
-          <div className="modern-stat-card" style={{ borderBottom: `4px solid ${card.borderColor}` }} key={i}>
+          <div className="modern-stat-card" key={i}>
             <div className="modern-stat-card-top">
               <div className="modern-stat-icon-wrapper" style={{ background: card.iconBg, color: card.iconColor }}>
                 {card.icon}
