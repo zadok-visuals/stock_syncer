@@ -424,12 +424,17 @@ a:hover { text-decoration: underline; }
     background-color: #F5F3FF;
     display: flex;
     flex-direction: column;
-    padding: 16px 0;
-    justify-content: flex-start;
+    justify-content: center;
+    padding-top: 28px;
+    padding-bottom: 28px;
+    padding-left: 0;
+    padding-right: 0;
+    box-sizing: border-box;
+    width: 100%;
   }
   .mobile-auth-wrapper {
-    margin: auto 0;
     width: 100%;
+    box-sizing: border-box;
   }
   .mobile-brand-header {
     display: flex;
@@ -437,27 +442,32 @@ a:hover { text-decoration: underline; }
     justify-content: center;
     align-items: center;
     text-align: center;
-    padding: 36px 16px 20px 16px;
+    margin-bottom: 16px;
+    padding: 0;
     background: transparent;
   }
   .mobile-brand-logo {
     color: var(--primary);
     font-weight: 800;
-    font-size: 28px;
+    font-size: 32px;
     letter-spacing: -0.5px;
   }
   .mobile-brand-tagline {
     color: #7C6FAF;
     font-size: 13px;
     font-weight: 400;
-    margin-top: 8px;
+    margin-bottom: 8px;
   }
   .auth-split-form-container {
     background: #FFFFFF;
     border-radius: 24px;
     padding: 24px;
     border: 1px solid #E9E4FF;
-    margin: 0 12px 0 12px;
+    margin-left: 12px;
+    margin-right: 12px;
+    width: calc(100% - 24px);
+    max-width: 100%;
+    box-sizing: border-box;
     box-shadow: none;
     display: flex;
     flex-direction: column;
