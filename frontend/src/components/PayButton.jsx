@@ -6,26 +6,16 @@ const PayButton = ({ entityId, entityType, amount, email, name, onPaymentSuccess
     const [loading, setLoading] = useState(false);
     const [status, setStatus] = useState(null); // null | 'success' | 'error'
 
-    const config = {
-        public_key: import.meta.env.VITE_FLW_PUBLIC_KEY,
-        tx_ref: Date.now().toString(), // placeholder; overridden at call time
-        amount: parseFloat(amount),
-        currency: 'NGN',
-        payment_options: 'card,mobilemoney,ussd',
-        customer: {
-            email: email || 'user@example.com',
-            name: name || 'User',
-        },
-        customizations: {
-            title: 'StockSync Subscription',
-            description: `Monthly ${entityType} subscription fee`,
-        },
-    };
-
-    const handleFlutterPayment = useFlutterwave(config);
-
     const initiatePayment = async () => {
         if (loading) return;
+        
+        const publicKey = import.meta.env.VITE_FLW_PUBLIC_KEY;
+        if (!publicKey) {
+            console.error('Flutterwave public key is missing');
+            setStatus('error');
+            return;
+        }
+
         setLoading(true);
         setStatus(null);
         try {
@@ -39,32 +29,54 @@ const PayButton = ({ entityId, entityType, amount, email, name, onPaymentSuccess
 
             const tx_ref = res.data.tx_ref;
 
-            handleFlutterPayment({
-                ...config,
-                tx_ref,
-                callback: async (response) => {
-                    closePaymentModal();
-                    if (response.status === 'successful') {
-                        try {
-                            await api.post('/payments/verify', {
-                                transaction_id: response.transaction_id,
-                                tx_ref: response.tx_ref
-                            });
-                            setStatus('success');
-                            if (onPaymentSuccess) onPaymentSuccess();
-                        } catch (err) {
-                            console.error('Verification failed', err);
+            const config = {
+                public_key: publicKey,
+                tx_ref: tx_ref,
+                amount: parseFloat(amount),
+                currency: 'NGN',
+                payment_options: 'card,mobilemoney,ussd',
+                customer: {
+                    email: email || 'user@example.com',
+                    name: name || 'User',
+                },
+                customizations: {
+                    title: 'StockSync Subscription',
+                    description: `Monthly ${entityType} subscription fee`,
+                },
+            };
+
+            // Using the global FlutterwaveCheckout directly ensures dynamic config is used 
+            // and avoids silent hook failures.
+            if (window.FlutterwaveCheckout) {
+                window.FlutterwaveCheckout({
+                    ...config,
+                    callback: async (response) => {
+                        if (response.status === 'successful') {
+                            try {
+                                await api.post('/payments/verify', {
+                                    transaction_id: response.transaction_id,
+                                    tx_ref: response.tx_ref
+                                });
+                                setStatus('success');
+                                if (onPaymentSuccess) onPaymentSuccess();
+                            } catch (err) {
+                                console.error('Verification failed', err);
+                                setStatus('error');
+                            }
+                        } else {
                             setStatus('error');
                         }
-                    } else {
-                        setStatus('error');
+                        setLoading(false);
+                    },
+                    onclose: () => {
+                        setLoading(false);
                     }
-                    setLoading(false);
-                },
-                onClose: () => {
-                    setLoading(false);
-                },
-            });
+                });
+            } else {
+                console.error("Flutterwave script not loaded");
+                setStatus('error');
+                setLoading(false);
+            }
         } catch (err) {
             console.error('Failed to initiate payment', err);
             setStatus('error');
@@ -82,6 +94,8 @@ const PayButton = ({ entityId, entityType, amount, email, name, onPaymentSuccess
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
+            {/* Added fallback to ensure the Flutterwave script is loaded */}
+            <script src="https://checkout.flutterwave.com/v3.js"></script>
             <button
                 className="btn btn-primary"
                 onClick={initiatePayment}
