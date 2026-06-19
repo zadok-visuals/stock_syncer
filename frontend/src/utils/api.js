@@ -149,3 +149,13 @@ export const reactivateStaff = (userId) => fetchWithAuth(`/staff/${userId}/react
 
 // Alerts
 export const getAlerts = () => fetchWithAuth('/alerts');
+
+// License status (for in-app expiry banner)
+export const getLicenseStatus = () => fetchWithAuth('/dashboard/license-status');
+
+// Billing cycle self-service (supermarket admin)
+export const updateBillingCycle = (billing_cycle) => fetchWithAuth('/dashboard/billing-cycle', {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ billing_cycle }),
+});

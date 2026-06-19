@@ -39,7 +39,9 @@ ALTER TABLE tenants
     ADD COLUMN IF NOT EXISTS monthly_fee DECIMAL(10,2) DEFAULT 0.00,
     ADD COLUMN IF NOT EXISTS last_payment_date TIMESTAMP WITH TIME ZONE,
     ADD COLUMN IF NOT EXISTS next_billing_date TIMESTAMP WITH TIME ZONE,
-    ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMP WITH TIME ZONE;
+    ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN IF NOT EXISTS billing_cycle VARCHAR(10) DEFAULT 'monthly',
+    ADD COLUMN IF NOT EXISTS license_expires_at TIMESTAMP WITH TIME ZONE;
 
 -- ───────────────────────────────────────────
 -- VENDORS TABLE — add missing columns only
@@ -51,7 +53,9 @@ ALTER TABLE vendors
     ADD COLUMN IF NOT EXISTS next_billing_date TIMESTAMP WITH TIME ZONE,
     ADD COLUMN IF NOT EXISTS tier_override_note TEXT,
     ADD COLUMN IF NOT EXISTS total_products INT DEFAULT 0,
-    ADD COLUMN IF NOT EXISTS monthly_fee_auto DECIMAL(10,2) DEFAULT 0.00;
+    ADD COLUMN IF NOT EXISTS monthly_fee_auto DECIMAL(10,2) DEFAULT 0.00,
+    ADD COLUMN IF NOT EXISTS billing_cycle VARCHAR(10) DEFAULT 'monthly',
+    ADD COLUMN IF NOT EXISTS license_expires_at TIMESTAMP WITH TIME ZONE;
 
 -- ───────────────────────────────────────────
 -- PRODUCTS TABLE — add missing columns only
@@ -68,14 +72,21 @@ CREATE OR REPLACE FUNCTION fn_calculate_vendor_fee(p_vendor_id UUID)
 RETURNS DECIMAL AS $$
 DECLARE
   total_fee DECIMAL := 0;
-  r RECORD;
+  v_cycle   VARCHAR(10);
+  r         RECORD;
 BEGIN
+  -- Fetch the vendor's chosen billing cycle (default monthly)
+  SELECT COALESCE(billing_cycle, 'monthly')
+    INTO v_cycle
+    FROM vendors
+   WHERE vendor_id = p_vendor_id;
+
   FOR r IN
     SELECT vt.tenant_id,
       COUNT(p.product_id) AS product_count
     FROM vendor_tenants vt
-    LEFT JOIN products p 
-      ON p.vendor_id = vt.vendor_id 
+    LEFT JOIN products p
+      ON p.vendor_id = vt.vendor_id
       AND p.tenant_id = vt.tenant_id
       AND p.active = TRUE
     WHERE vt.vendor_id = p_vendor_id
@@ -83,11 +94,14 @@ BEGIN
     GROUP BY vt.tenant_id
   LOOP
     IF r.product_count BETWEEN 1 AND 5 THEN
-      total_fee := total_fee + 2000;
+      total_fee := total_fee +
+        CASE WHEN v_cycle = 'yearly' THEN 15000 ELSE 1500 END;
     ELSIF r.product_count BETWEEN 6 AND 10 THEN
-      total_fee := total_fee + 3000;
+      total_fee := total_fee +
+        CASE WHEN v_cycle = 'yearly' THEN 25000 ELSE 2500 END;
     ELSIF r.product_count >= 11 THEN
-      total_fee := total_fee + 5000;
+      total_fee := total_fee +
+        CASE WHEN v_cycle = 'yearly' THEN 45000 ELSE 4500 END;
     END IF;
   END LOOP;
   RETURN total_fee;

@@ -1,9 +1,25 @@
 const db = require('../db/pool');
 const { sendTierUpdateEmail } = require('../services/email.service');
 
+// ─── helpers ─────────────────────────────────────────────────────────────────
+
+/** Calculate license_expires_at from today based on billing cycle */
+const calcExpiry = (cycle) => {
+    const d = new Date();
+    if (cycle === 'yearly') {
+        d.setDate(d.getDate() + 365);
+    } else {
+        d.setDate(d.getDate() + 30);
+    }
+    return d;
+};
+
+/** Supermarket fee for a given billing cycle */
+const tenantFee = (cycle) => cycle === 'yearly' ? 25000 : 3000;
+
 exports.getBillingSummary = async (req, res) => {
     try {
-        // Tenants query
+        // Tenants query — now includes billing_cycle and license_expires_at
         const tenantsQuery = `
             SELECT 
                 t.tenant_id, 
@@ -14,13 +30,15 @@ exports.getBillingSummary = async (req, res) => {
                 t.next_billing_date, 
                 t.trial_ends_at, 
                 t.created_at,
+                t.billing_cycle,
+                t.license_expires_at,
                 u.email as admin_email
             FROM tenants t
             LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.role = 'SUPERMARKET_ADMIN'
         `;
         const tenantsRes = await db.query(tenantsQuery);
         
-        // Vendors query
+        // Vendors query — now includes billing_cycle and license_expires_at
         const vendorsQuery = `
             SELECT 
                 v.vendor_id, 
@@ -35,6 +53,8 @@ exports.getBillingSummary = async (req, res) => {
                 v.next_billing_date, 
                 v.tier_override,
                 v.tier_override_note,
+                v.billing_cycle,
+                v.license_expires_at,
                 COUNT(vt.tenant_id) as connected_supermarkets,
                 ARRAY_AGG(t.name) as connected_supermarket_names,
                 (
@@ -79,7 +99,7 @@ exports.getBillingSummary = async (req, res) => {
             if (isOverdue(t.next_billing_date) && t.subscription_status !== 'suspended') {
                 isOverdueStatus = true;
                 overdueTenants++;
-                t.is_overdue = true; // flag for frontend
+                t.is_overdue = true;
             }
             if (t.subscription_status === 'active' || isOverdueStatus) activeTenants++;
             if (t.trial_ends_at && new Date(t.trial_ends_at) > now) trialTenants++;
@@ -95,7 +115,7 @@ exports.getBillingSummary = async (req, res) => {
             if (isOverdue(v.next_billing_date) && v.status !== 'read_only' && v.status !== 'suspended') {
                 isOverdueStatus = true;
                 overdueVendors++;
-                v.is_overdue = true; // flag for frontend
+                v.is_overdue = true;
             }
             if (v.status === 'active' || isOverdueStatus) activeVendors++;
             if (v.status === 'active' || isOverdueStatus) totalVendorMRR += parseFloat(v.monthly_fee || 0);
@@ -137,14 +157,27 @@ exports.markTenantPaid = async (req, res) => {
     try {
         const { tenantId } = req.params;
         const now = new Date();
+
+        // Read current billing cycle to set correct expiry
+        const cycleRes = await db.query(
+            'SELECT billing_cycle FROM tenants WHERE tenant_id = $1',
+            [tenantId]
+        );
+        const cycle = cycleRes.rows[0]?.billing_cycle || 'monthly';
         const nextMonth = new Date(now);
         nextMonth.setMonth(nextMonth.getMonth() + 1);
-        
+        const licenseExpiry = calcExpiry(cycle);
+
         await db.query(
-            'UPDATE tenants SET last_payment_date = $1, next_billing_date = $2 WHERE tenant_id = $3', 
-            [now, nextMonth, tenantId]
+            `UPDATE tenants
+             SET last_payment_date    = $1,
+                 next_billing_date    = $2,
+                 license_expires_at   = $3,
+                 subscription_status  = 'active'
+             WHERE tenant_id = $4`,
+            [now, nextMonth, licenseExpiry, tenantId]
         );
-        res.json({ message: 'Marked as paid' });
+        res.json({ message: 'Marked as paid', license_expires_at: licenseExpiry });
     } catch (err) {
         res.status(500).json({ error: 'Failed to mark as paid' });
     }
@@ -167,7 +200,7 @@ exports.setTenantTrial = async (req, res) => {
 exports.updateTenantStatus = async (req, res) => {
     try {
         const { tenantId } = req.params;
-        const { status } = req.body; // 'active' or 'suspended'
+        const { status } = req.body;
         await db.query('UPDATE tenants SET subscription_status = $1 WHERE tenant_id = $2', [status, tenantId]);
         res.json({ message: `Tenant status updated to ${status}` });
     } catch (err) {
@@ -186,18 +219,60 @@ exports.updateTenantBillingDate = async (req, res) => {
     }
 };
 
+/** NEW — Super Admin can change a tenant's billing cycle */
+exports.updateTenantBillingCycle = async (req, res) => {
+    try {
+        const { tenantId } = req.params;
+        const { billing_cycle } = req.body;
+
+        if (!['monthly', 'yearly'].includes(billing_cycle)) {
+            return res.status(400).json({ error: 'billing_cycle must be "monthly" or "yearly"' });
+        }
+
+        const fee = tenantFee(billing_cycle);
+        const licenseExpiry = calcExpiry(billing_cycle);
+
+        await db.query(
+            `UPDATE tenants
+             SET billing_cycle      = $1,
+                 monthly_fee        = $2,
+                 license_expires_at = $3
+             WHERE tenant_id = $4`,
+            [billing_cycle, fee, licenseExpiry, tenantId]
+        );
+
+        res.json({ message: 'Billing cycle updated', billing_cycle, monthly_fee: fee, license_expires_at: licenseExpiry });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to update billing cycle' });
+    }
+};
+
 exports.markVendorPaid = async (req, res) => {
     try {
         const { vendorId } = req.params;
         const now = new Date();
+
+        // Read current billing cycle to set correct expiry
+        const cycleRes = await db.query(
+            'SELECT billing_cycle FROM vendors WHERE vendor_id = $1',
+            [vendorId]
+        );
+        const cycle = cycleRes.rows[0]?.billing_cycle || 'monthly';
         const nextMonth = new Date(now);
         nextMonth.setMonth(nextMonth.getMonth() + 1);
-        
+        const licenseExpiry = calcExpiry(cycle);
+
         await db.query(
-            'UPDATE vendors SET last_payment_date = $1, next_billing_date = $2 WHERE vendor_id = $3', 
-            [now, nextMonth, vendorId]
+            `UPDATE vendors
+             SET last_payment_date  = $1,
+                 next_billing_date  = $2,
+                 license_expires_at = $3,
+                 status             = 'active'
+             WHERE vendor_id = $4`,
+            [now, nextMonth, licenseExpiry, vendorId]
         );
-        res.json({ message: 'Marked as paid' });
+        res.json({ message: 'Marked as paid', license_expires_at: licenseExpiry });
     } catch (err) {
         res.status(500).json({ error: 'Failed to mark as paid' });
     }
@@ -206,7 +281,7 @@ exports.markVendorPaid = async (req, res) => {
 exports.updateVendorStatus = async (req, res) => {
     try {
         const { vendorId } = req.params;
-        const { status } = req.body; // 'active' or 'suspended'
+        const { status } = req.body;
         await db.query('UPDATE vendors SET status = $1 WHERE vendor_id = $2', [status, vendorId]);
         res.json({ message: `Vendor status updated to ${status}` });
     } catch (err) {
@@ -230,13 +305,11 @@ exports.overrideVendorTier = async (req, res) => {
         const { vendorId } = req.params;
         const { tier, fee, note } = req.body;
         
-        // Handle clear override
         if (!tier) {
             await db.query(
                 'UPDATE vendors SET tier_override = FALSE, tier_override_note = NULL WHERE vendor_id = $1',
                 [vendorId]
             );
-            // After clearing override, recalculate tier based on active connections
             await exports.recalculateVendorTiers(vendorId);
             return res.json({ message: 'Vendor tier override cleared' });
         }
@@ -251,7 +324,42 @@ exports.overrideVendorTier = async (req, res) => {
     }
 };
 
-// Auto tier calculation for vendors - can be called via a cron job or webhook
+/** NEW — Super Admin can change a vendor's billing cycle */
+exports.updateVendorBillingCycle = async (req, res) => {
+    try {
+        const { vendorId } = req.params;
+        const { billing_cycle } = req.body;
+
+        if (!['monthly', 'yearly'].includes(billing_cycle)) {
+            return res.status(400).json({ error: 'billing_cycle must be "monthly" or "yearly"' });
+        }
+
+        // First update the cycle so the DB function picks it up
+        await db.query('UPDATE vendors SET billing_cycle = $1 WHERE vendor_id = $2', [billing_cycle, vendorId]);
+
+        // Recalculate fee using the updated function
+        await db.query(`
+            UPDATE vendors
+            SET monthly_fee        = fn_calculate_vendor_fee(vendor_id),
+                monthly_fee_auto   = fn_calculate_vendor_fee(vendor_id),
+                license_expires_at = $1
+            WHERE vendor_id = $2
+        `, [calcExpiry(billing_cycle), vendorId]);
+
+        const updated = await db.query(
+            'SELECT billing_cycle, monthly_fee, license_expires_at FROM vendors WHERE vendor_id = $1',
+            [vendorId]
+        );
+        const row = updated.rows[0];
+
+        res.json({ message: 'Billing cycle updated', ...row });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to update vendor billing cycle' });
+    }
+};
+
+// Auto tier calculation for vendors
 exports.recalculateVendorTiers = async (specificVendorId = null) => {
     try {
         let queryStr = `
@@ -269,7 +377,6 @@ exports.recalculateVendorTiers = async (specificVendorId = null) => {
         const vendorsRes = await db.query(queryStr, queryParams);
         
         for (let row of vendorsRes.rows) {
-            // Update monthly_fee_auto, monthly_fee, and total_products
             await db.query(`
                 UPDATE vendors
                 SET 

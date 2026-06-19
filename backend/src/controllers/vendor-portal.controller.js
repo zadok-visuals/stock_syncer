@@ -62,7 +62,7 @@ exports.updateAlertStatus = async (req, res) => {
     try {
         const { vendorId } = req.user;
         const { alertId } = req.params;
-        const { status } = req.body; // 'acknowledged', 'delivery_scheduled', 'delivered'
+        const { status } = req.body;
 
         await db.query(
             "UPDATE alerts SET status = $1, acknowledged_at = CURRENT_TIMESTAMP WHERE alert_id = $2 AND vendor_id = $3",
@@ -87,6 +87,8 @@ exports.getBilling = async (req, res) => {
                 v.total_products,
                 v.tier_override,
                 v.subscription_tier,
+                v.billing_cycle,
+                v.license_expires_at,
                 COUNT(vt.tenant_id) as connected_supermarkets,
                 (
                     SELECT MAX(p_count.c)
@@ -110,8 +112,7 @@ exports.getBilling = async (req, res) => {
             displayTier = vendorData.subscription_tier.toUpperCase();
         } else {
             const maxProducts = parseInt(vendorData.max_products_per_supermarket || 0, 10);
-            if (maxProducts >= 21) displayTier = 'ENTERPRISE';
-            else if (maxProducts >= 11) displayTier = 'PREMIUM';
+            if (maxProducts >= 11) displayTier = 'PREMIUM';
             else if (maxProducts >= 6) displayTier = 'STANDARD';
             else displayTier = 'BASIC';
         }
@@ -123,11 +124,50 @@ exports.getBilling = async (req, res) => {
                 tier: displayTier,
                 amount: vendorData.monthly_fee,
                 billing_date: vendorData.next_billing_date,
-                is_override: vendorData.tier_override
+                is_override: vendorData.tier_override,
+                billing_cycle: vendorData.billing_cycle || 'monthly',
+                license_expires_at: vendorData.license_expires_at
             }
         });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to fetch billing' });
+    }
+};
+
+/** Vendor updates their own billing cycle */
+exports.updateBillingCycle = async (req, res) => {
+    try {
+        const { vendorId } = req.user;
+        const { billing_cycle } = req.body;
+
+        if (!['monthly', 'yearly'].includes(billing_cycle)) {
+            return res.status(400).json({ error: 'billing_cycle must be "monthly" or "yearly"' });
+        }
+
+        // Update cycle first so DB function picks it up
+        await db.query('UPDATE vendors SET billing_cycle = $1 WHERE vendor_id = $2', [billing_cycle, vendorId]);
+
+        const expiryDate = new Date();
+        expiryDate.setDate(expiryDate.getDate() + (billing_cycle === 'yearly' ? 365 : 30));
+
+        await db.query(`
+            UPDATE vendors
+            SET monthly_fee        = fn_calculate_vendor_fee(vendor_id),
+                monthly_fee_auto   = fn_calculate_vendor_fee(vendor_id),
+                license_expires_at = $1
+            WHERE vendor_id = $2
+        `, [expiryDate, vendorId]);
+
+        const updated = await db.query(
+            'SELECT billing_cycle, monthly_fee, license_expires_at FROM vendors WHERE vendor_id = $1',
+            [vendorId]
+        );
+        const row = updated.rows[0];
+
+        res.json({ message: 'Billing cycle updated', ...row });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to update billing cycle' });
     }
 };

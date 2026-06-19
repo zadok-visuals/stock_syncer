@@ -1,7 +1,7 @@
 import React, { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useNavigate, Outlet, Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Package, Users, Contact, Bell, LogOut, CreditCard, User, Menu } from 'lucide-react';
+import { LayoutDashboard, Package, Users, Contact, Bell, LogOut, CreditCard, User, Menu, AlertTriangle } from 'lucide-react';
 
 const roleLabel = (role) => {
     switch(role) {
@@ -71,6 +71,32 @@ const Dashboard = () => {
             fetchOverdue();
         }
     }, [user]);
+
+    // License expiry banner
+    const [licenseStatus, setLicenseStatus] = React.useState(null);
+    const [bannerDismissed, setBannerDismissed] = React.useState(false);
+
+    React.useEffect(() => {
+        if (user && (user.role === 'SUPERMARKET_ADMIN' || user.role === 'VENDOR')) {
+            const fetchLicense = async () => {
+                try {
+                    const { default: api } = await import('../utils/api');
+                    const res = await api.get('/dashboard/license-status');
+                    if (res.data && res.data.license_expires_at) {
+                        setLicenseStatus(res.data);
+                    }
+                } catch (err) {
+                    console.error('Failed to fetch license status', err);
+                }
+            };
+            fetchLicense();
+        }
+    }, [user]);
+
+    const showBanner = !bannerDismissed &&
+        licenseStatus &&
+        licenseStatus.daysRemaining !== null &&
+        licenseStatus.daysRemaining <= 7;
 
     const isActive = (path) => location.pathname === path ? 'active' : '';
 
@@ -211,6 +237,50 @@ const Dashboard = () => {
                 </header>
 
                 <main className="main-content">
+                    {/* License Expiry Banner */}
+                    {showBanner && (() => {
+                        const expired = licenseStatus.daysRemaining < 0;
+                        const daysAbs = Math.abs(licenseStatus.daysRemaining);
+                        const expiryDate = licenseStatus.license_expires_at
+                            ? new Date(licenseStatus.license_expires_at).toLocaleDateString()
+                            : '';
+                        return (
+                            <div style={{
+                                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                gap: '1rem', flexWrap: 'wrap',
+                                background: expired ? 'rgba(220,38,38,0.08)' : 'rgba(217,119,6,0.08)',
+                                border: `1px solid ${expired ? '#dc2626' : '#d97706'}`,
+                                borderRadius: '10px', padding: '12px 16px', marginBottom: '1.25rem',
+                                color: expired ? '#991b1b' : '#92400e'
+                            }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                    <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+                                    <span style={{ fontWeight: 500 }}>
+                                        {expired
+                                            ? `Your license expired ${daysAbs} day${daysAbs !== 1 ? 's' : ''} ago.`
+                                            : licenseStatus.daysRemaining === 0
+                                                ? 'Your license expires today!'
+                                                : `Your license expires in ${licenseStatus.daysRemaining} day${licenseStatus.daysRemaining !== 1 ? 's' : ''} (${expiryDate}).`
+                                        }
+                                        {' '}
+                                        <Link
+                                            to="/dashboard/billing"
+                                            style={{ color: 'inherit', fontWeight: 700, textDecoration: 'underline' }}
+                                        >
+                                            Renew now
+                                        </Link>
+                                    </span>
+                                </div>
+                                <button
+                                    onClick={() => setBannerDismissed(true)}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontSize: '1.2rem', lineHeight: 1, flexShrink: 0 }}
+                                    aria-label="Dismiss license warning"
+                                >
+                                    &times;
+                                </button>
+                            </div>
+                        );
+                    })()}
                     <Outlet />
                 </main>
             </div>

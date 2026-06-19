@@ -12,5 +12,6 @@ router.get('/stock', vendorPortalController.getStock);
 router.get('/alerts', vendorPortalController.getAlerts);
 router.put('/alerts/:alertId', vendorPortalController.updateAlertStatus);
 router.get('/billing', vendorPortalController.getBilling);
+router.put('/billing-cycle', vendorPortalController.updateBillingCycle);
 
 module.exports = router;

@@ -1,13 +1,12 @@
 const cron = require('node-cron');
 const db = require('../db/pool');
 const { queueDigestEmail } = require('./email.queue');
+const { sendLicenseReminderEmail } = require('../services/email.service');
 
-// 1. Daily Digest at 8:00 AM WAT (which is UTC+1)
-// '0 8 * * *' in WAT. In UTC, that would be '0 7 * * *'.
+// ─── 1. Daily Alert Digest — 8:00 AM WAT (07:00 UTC) ────────────────────────
 cron.schedule('0 7 * * *', async () => {
     console.log('[Cron] Running daily alert digest...');
     try {
-        // Find unacknowledged alerts grouped by tenant
         const query = `
             SELECT a.tenant_id, t.name as supermarket_name, 
                    p.name as product_name, v.company_name as vendor_name, 
@@ -24,7 +23,6 @@ cron.schedule('0 7 * * *', async () => {
         const res = await db.query(query);
         const alertsByAdmin = {};
 
-        // Group by admin email
         res.rows.forEach(row => {
             if (!alertsByAdmin[row.admin_email]) {
                 alertsByAdmin[row.admin_email] = {
@@ -45,40 +43,136 @@ cron.schedule('0 7 * * *', async () => {
     }
 });
 
-// 2. Billing Auto-Deactivation Check (Daily at midnight UTC)
-cron.schedule('0 0 * * *', async () => {
-    console.log('[Cron] Running daily billing check...');
+// ─── 2. License Expiry Check — 07:05 UTC daily ───────────────────────────────
+// Milestones: 7, 3, 1 days before; on expiry day (0); every 3 days overdue
+// Accounts suspended after 7-day grace period
+
+const REMINDER_DAYS = new Set([7, 3, 1, 0]);
+
+/**
+ * Check if we already sent a license reminder of this type to this email
+ * within the last 2 days (prevents duplicate sends on re-runs).
+ */
+const alreadySentRecently = async (email, emailType, withinHours = 47) => {
+    const result = await db.query(`
+        SELECT 1 FROM email_logs
+        WHERE recipient_email = $1
+          AND email_type = $2
+          AND sent_at > NOW() - INTERVAL '${withinHours} hours'
+        LIMIT 1
+    `, [email, emailType]);
+    return result.rows.length > 0;
+};
+
+const licenseExpiryCheck = async () => {
+    console.log('[Cron] Running license expiry check...');
+
     try {
-        await db.query('BEGIN');
-        
-        // Deactivate supermarkets whose payment lapsed > 7 days
-        await db.query(`
-            UPDATE tenants 
-            SET subscription_status = 'suspended'
-            WHERE subscription_status = 'active'
-            AND EXISTS (
-                SELECT 1 FROM subscriptions 
-                WHERE entity_type = 'tenant' AND entity_id = tenants.tenant_id 
-                AND billing_date + INTERVAL '7 days' < CURRENT_TIMESTAMP
-            )
+        // ── Tenants ──────────────────────────────────────────────────────────
+        const tenantsRes = await db.query(`
+            SELECT t.tenant_id, t.name, t.subscription_status,
+                   t.license_expires_at, t.billing_cycle,
+                   u.email, u.name as admin_name
+            FROM tenants t
+            LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.role = 'SUPERMARKET_ADMIN'
+            WHERE t.license_expires_at IS NOT NULL
         `);
 
-        // Deactivate vendors (read-only) whose payment lapsed
-        await db.query(`
-            UPDATE vendors 
-            SET status = 'read_only'
-            WHERE status = 'active'
-            AND EXISTS (
-                SELECT 1 FROM subscriptions 
-                WHERE entity_type = 'vendor' AND entity_id = vendors.vendor_id 
-                AND billing_date < CURRENT_TIMESTAMP
-            )
+        for (const row of tenantsRes.rows) {
+            if (!row.email) continue;
+
+            const now = new Date();
+            const expiry = new Date(row.license_expires_at);
+            const diffMs = expiry - now;
+            const daysRemaining = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+
+            // — Auto-suspend after 7-day grace period —
+            if (daysRemaining < -7 && row.subscription_status !== 'suspended') {
+                await db.query(
+                    "UPDATE tenants SET subscription_status = 'suspended' WHERE tenant_id = $1",
+                    [row.tenant_id]
+                );
+                console.log(`[Cron] Suspended tenant: ${row.name}`);
+            }
+
+            // — Send reminder emails —
+            const shouldSend = REMINDER_DAYS.has(daysRemaining) ||
+                (daysRemaining < 0 && Math.abs(daysRemaining) % 3 === 0);
+
+            if (shouldSend) {
+                const emailType = daysRemaining === 0 ? 'LICENSE_EXPIRED_TODAY'
+                    : daysRemaining < 0 ? 'LICENSE_OVERDUE'
+                    : daysRemaining === 1 ? 'LICENSE_EXPIRES_TOMORROW'
+                    : `LICENSE_EXPIRES_IN_${daysRemaining}`;
+
+                const recentlySent = await alreadySentRecently(row.email, emailType);
+                if (!recentlySent) {
+                    await sendLicenseReminderEmail(
+                        row.email,
+                        row.admin_name || row.name,
+                        'supermarket',
+                        daysRemaining,
+                        row.license_expires_at
+                    );
+                }
+            }
+        }
+
+        // ── Vendors ──────────────────────────────────────────────────────────
+        const vendorsRes = await db.query(`
+            SELECT v.vendor_id, v.company_name, v.status,
+                   v.license_expires_at, v.billing_cycle, v.email
+            FROM vendors v
+            WHERE v.license_expires_at IS NOT NULL
+              AND v.email IS NOT NULL
         `);
 
-        await db.query('COMMIT');
-        console.log('[Cron] Billing check completed.');
+        for (const row of vendorsRes.rows) {
+            const now = new Date();
+            const expiry = new Date(row.license_expires_at);
+            const diffMs = expiry - now;
+            const daysRemaining = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+
+            // — Auto read_only after 7-day grace period —
+            if (daysRemaining < -7 && row.status === 'active') {
+                await db.query(
+                    "UPDATE vendors SET status = 'read_only' WHERE vendor_id = $1",
+                    [row.vendor_id]
+                );
+                console.log(`[Cron] Set vendor to read_only: ${row.company_name}`);
+            }
+
+            // — Send reminder emails —
+            const shouldSend = REMINDER_DAYS.has(daysRemaining) ||
+                (daysRemaining < 0 && Math.abs(daysRemaining) % 3 === 0);
+
+            if (shouldSend) {
+                const emailType = daysRemaining === 0 ? 'LICENSE_EXPIRED_TODAY'
+                    : daysRemaining < 0 ? 'LICENSE_OVERDUE'
+                    : daysRemaining === 1 ? 'LICENSE_EXPIRES_TOMORROW'
+                    : `LICENSE_EXPIRES_IN_${daysRemaining}`;
+
+                const recentlySent = await alreadySentRecently(row.email, emailType);
+                if (!recentlySent) {
+                    await sendLicenseReminderEmail(
+                        row.email,
+                        row.company_name,
+                        'vendor',
+                        daysRemaining,
+                        row.license_expires_at
+                    );
+                }
+            }
+        }
+
+        console.log('[Cron] License expiry check complete.');
     } catch (err) {
-        await db.query('ROLLBACK');
-        console.error('[Cron] Billing check failed:', err);
+        console.error('[Cron] License expiry check failed:', err);
     }
-});
+};
+
+// Run at 07:05 UTC daily (avoids collision with digest at 07:00)
+cron.schedule('5 7 * * *', licenseExpiryCheck);
+
+// Export so it can be called manually in tests
+module.exports = { licenseExpiryCheck };
