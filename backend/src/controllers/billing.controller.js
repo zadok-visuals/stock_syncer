@@ -201,8 +201,7 @@ exports.setTenantTrial = async (req, res) => {
         const { tenantId } = req.params;
         const { trialEndDate } = req.body;
         
-        // Fetch tenant to get email
-        const tRes = await db.query('SELECT name, admin_email FROM tenants WHERE tenant_id = $1', [tenantId]);
+        const tRes = await db.query('SELECT name FROM tenants WHERE tenant_id = $1', [tenantId]);
         if (tRes.rows.length === 0) return res.status(404).json({ error: 'Tenant not found' });
         const tenant = tRes.rows[0];
 
@@ -211,13 +210,17 @@ exports.setTenantTrial = async (req, res) => {
             [trialEndDate, tenantId]
         );
 
-        if (tenant.admin_email) {
-            await sendTrialGrantedEmail(tenant.admin_email, tenant.name || 'Admin', 'supermarket');
+        const adminRes = await db.query("SELECT email, name FROM users WHERE tenant_id = $1 AND role = 'SUPERMARKET_ADMIN' LIMIT 1", [tenantId]);
+        const adminEmail = adminRes.rows[0]?.email;
+        if (adminEmail) {
+            const { sendTrialGrantedEmail } = require('../services/email.service');
+            await sendTrialGrantedEmail(adminEmail, tenant.name || 'Admin', 'supermarket');
         }
 
         res.json({ message: 'Trial applied' });
     } catch (err) {
-        res.status(500).json({ error: 'Failed to set trial' });
+        console.error('Apply trial failed:', err);
+        res.status(400).json({ error: 'Failed to apply trial: ' + err.message });
     }
 };
 
@@ -441,11 +444,13 @@ exports.setVendorTrial = async (req, res) => {
         );
 
         if (vendor.email) {
+            const { sendTrialGrantedEmail } = require('../services/email.service');
             await sendTrialGrantedEmail(vendor.email, vendor.company_name || 'Vendor', 'vendor');
         }
 
         res.json({ message: 'Trial applied' });
     } catch (err) {
-        res.status(500).json({ error: 'Failed to set vendor trial' });
+        console.error('Apply trial failed:', err);
+        res.status(400).json({ error: 'Failed to apply trial: ' + err.message });
     }
 };

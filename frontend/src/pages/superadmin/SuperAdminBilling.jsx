@@ -52,6 +52,7 @@ const SuperAdminBilling = () => {
   const getLicenseBadge = (licenseExpiresAt, onTrial) => {
     if (!licenseExpiresAt) return null;
     const expiry = new Date(licenseExpiresAt);
+    if (isNaN(expiry.getTime()) || expiry.getTime() === 0 || expiry.getFullYear() === 1970) return null;
     const now = new Date();
     const daysLeft = Math.floor((expiry - now) / (1000 * 60 * 60 * 24));
 
@@ -64,6 +65,13 @@ const SuperAdminBilling = () => {
     if (daysLeft <= 3) return { label: `${daysLeft}d left`, color: '#dc2626', bg: '#fee2e2' };
     if (daysLeft <= 7) return { label: `${daysLeft}d left`, color: '#d97706', bg: '#fef3c7' };
     return { label: expiry.toLocaleDateString(), color: '#166534', bg: '#dcfce7' };
+  };
+
+  const formatDate = (dateStr) => {
+    if (!dateStr) return 'Not set';
+    const date = new Date(dateStr);
+    if (isNaN(date.getTime()) || date.getTime() === 0 || date.getFullYear() === 1970) return 'Not set';
+    return date.toLocaleDateString();
   };
 
   const handleMarkPaid = async (type, id) => {
@@ -319,7 +327,7 @@ const SuperAdminBilling = () => {
                   <tr key={t.tenant_id} style={{ background: overdue ? 'rgba(239,68,68,0.05)' : 'none' }}>
                     <td data-label="Supermarket">
                       <strong>{t.name}</strong><br />
-                      <small>Joined: {new Date(t.created_at).toLocaleDateString()}</small>
+                      <small>Joined: {formatDate(t.created_at)}</small>
                     </td>
                     <td data-label="Contact Email">{t.admin_email || 'N/A'}</td>
 
@@ -347,8 +355,8 @@ const SuperAdminBilling = () => {
                               <input type="date" autoFocus value={editValue} onChange={e => setEditValue(e.target.value)} onKeyDown={handleKeyDown} style={{ border: 'none', outline: 'none', width: '100px' }} />
                             ))
                           ) : (
-                            <div onClick={() => handleEditClick('tenant', t.tenant_id, 'trial_ends_at', t.trial_ends_at ? t.trial_ends_at.split('T')[0] : '')} style={{ fontSize: '0.75rem', cursor: 'pointer' }}>
-                              Ends: {new Date(t.trial_ends_at).toLocaleDateString()}
+                            <div onClick={() => handleEditClick('tenant', t.tenant_id, 'trial_ends_at', t.trial_ends_at && t.trial_ends_at !== '1970-01-01' ? t.trial_ends_at.split('T')[0] : '')} style={{ fontSize: '0.75rem', cursor: 'pointer' }}>
+                              Ends: {formatDate(t.trial_ends_at)}
                             </div>
                           )}
                         </div>
@@ -379,10 +387,10 @@ const SuperAdminBilling = () => {
                       ) : (
                         <div onClick={() => handleEditClick('tenant', t.tenant_id, 'billing_cycle', t.billing_cycle || 'monthly')} style={{ cursor: 'pointer' }}>
                           <CycleBadge cycle={t.billing_cycle || 'monthly'} />
-                          {t.last_payment_date && <small style={{ display: 'block', marginTop: '2px' }}>Last: {new Date(t.last_payment_date).toLocaleDateString()}</small>}
+                          {t.last_payment_date && <small style={{ display: 'block', marginTop: '2px' }}>Last: {formatDate(t.last_payment_date)}</small>}
                           {t.next_billing_date && (
                             <small style={{ display: 'block', color: overdue ? '#ef4444' : 'var(--text-muted)', fontWeight: overdue ? 'bold' : 'normal' }}>
-                              Next: {new Date(t.next_billing_date).toLocaleDateString()}{overdue && ' (Overdue)'}
+                              Next: {formatDate(t.next_billing_date)}{overdue && ' (Overdue)'}
                             </small>
                           )}
                           <AutoRenewBadge status={t.last_auto_renew_status} />
@@ -528,10 +536,10 @@ const SuperAdminBilling = () => {
                       ) : (
                         <div onClick={() => handleEditClick('vendor', v.vendor_id, 'billing_cycle', v.billing_cycle || 'monthly')} style={{ cursor: 'pointer' }}>
                           <CycleBadge cycle={v.billing_cycle || 'monthly'} />
-                          {v.last_payment_date && <small style={{ display: 'block', marginTop: '2px' }}>Last: {new Date(v.last_payment_date).toLocaleDateString()}</small>}
+                          {v.last_payment_date && <small style={{ display: 'block', marginTop: '2px' }}>Last: {formatDate(v.last_payment_date)}</small>}
                           {v.next_billing_date && (
                             <small style={{ display: 'block', color: overdue ? '#ef4444' : 'var(--text-muted)', fontWeight: overdue ? 'bold' : 'normal' }}>
-                              Next: {new Date(v.next_billing_date).toLocaleDateString()}{overdue && ' (Overdue)'}
+                              Next: {formatDate(v.next_billing_date)}{overdue && ' (Overdue)'}
                             </small>
                           )}
                           <AutoRenewBadge status={v.last_auto_renew_status} />
