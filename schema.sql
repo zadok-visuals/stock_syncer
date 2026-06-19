@@ -198,3 +198,19 @@ SELECT
     s.updated_at
 FROM stock_levels s
 JOIN products p ON s.product_id = p.product_id;
+
+-- ───────────────────────────────────────────
+-- JUNCTION TABLE FOR MULTI-VENDOR
+-- ───────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS product_vendors (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    product_id UUID NOT NULL,
+    vendor_id UUID NOT NULL,
+    tenant_id UUID NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_pv_product FOREIGN KEY (product_id) REFERENCES products (product_id) ON DELETE CASCADE,
+    CONSTRAINT fk_pv_vendor FOREIGN KEY (vendor_id) REFERENCES vendors (vendor_id) ON DELETE CASCADE,
+    CONSTRAINT fk_pv_tenant FOREIGN KEY (tenant_id) REFERENCES tenants (tenant_id) ON DELETE CASCADE,
+    UNIQUE(product_id, vendor_id)
+);

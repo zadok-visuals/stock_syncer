@@ -78,6 +78,16 @@ export const updateStock = (productId, quantity) => fetchWithAuth(`/products/${p
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ quantity }),
 });
+export const updateProductVendors = (productId, vendorIds) => fetchWithAuth(`/products/${productId}/vendors`, {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ vendorIds }),
+});
+export const createVendorInline = (company_name) => fetchWithAuth('/vendors/inline', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ company_name }),
+});
 export const bulkUploadCSV = async (file) => {
   const token = localStorage.getItem('token');
   const formData = new FormData();
@@ -112,6 +122,20 @@ export const bulkInviteVendors = (vendors) => fetchWithAuth('/vendors/bulk-invit
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ vendors }),
 });
+export const bulkUploadVendorsCSV = async (file) => {
+  const token = localStorage.getItem('token');
+  const formData = new FormData();
+  formData.append('file', file);
+  
+  const response = await fetch(`${API_URL}/vendors/bulk-upload`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData,
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Upload failed');
+  return data;
+};
 // Staff
 export const getStaff = () => fetchWithAuth('/staff');
 export const inviteStaff = (staff) => fetchWithAuth('/staff', {

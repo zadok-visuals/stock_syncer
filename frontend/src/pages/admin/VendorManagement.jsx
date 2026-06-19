@@ -1,7 +1,8 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { getVendors, addVendor, suspendVendor, resendVendorInvite, updateVendorEmail } from '../../utils/api';
-import { Plus, Ban, Mail, RefreshCw, Eye } from 'lucide-react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { getVendors, addVendor, suspendVendor, resendVendorInvite, updateVendorEmail, bulkUploadVendorsCSV } from '../../utils/api';
+import { Plus, Ban, Mail, RefreshCw, Eye, Upload } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import CsvMappingModal from '../../components/CsvMappingModal';
 
 const VendorManagement = () => {
   const [vendors, setVendors] = useState([]);
@@ -9,6 +10,11 @@ const VendorManagement = () => {
   const [showEmailModal, setShowEmailModal] = useState(null); // vendor id
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(null);
+  const [showMapping, setShowMapping] = useState(false);
+  const [importSummary, setImportSummary] = useState(null);
+  const fileInputRef = useRef(null);
   const [formData, setFormData] = useState({ company_name: '', contact_name: '', email: '', phone: '' });
   const [emailData, setEmailData] = useState({ email: '', contact_name: '', phone: '' });
   
@@ -91,6 +97,29 @@ const VendorManagement = () => {
     }
   };
 
+  const handleFileUpload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setUploadingFile(file);
+    setShowMapping(true);
+    e.target.value = null;
+  };
+
+  const handleMappingConfirm = async (mappedFile) => {
+    setShowMapping(false);
+    setUploadingFile(null);
+    setUploading(true);
+    try {
+      const response = await bulkUploadVendorsCSV(mappedFile);
+      setImportSummary(response.summary);
+      fetchVendors();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const getStatusBadge = (status) => {
     switch(status) {
       case 'pending_invite': return <span className="status-badge" style={{ backgroundColor: '#f3f4f6', color: '#374151' }}>Invite Pending</span>;
@@ -117,6 +146,12 @@ const VendorManagement = () => {
             <RefreshCw size={16} style={{ animation: refreshing ? 'spin 0.8s linear infinite' : 'none' }} />
             {refreshing ? 'Refreshing...' : 'Refresh'}
           </button>
+          
+          <button className="btn btn-outline" onClick={() => fileInputRef.current.click()} disabled={uploading}>
+            {uploading ? <span className="spinner"></span> : <Upload size={18} />} Import Vendors from CSV
+          </button>
+          <input type="file" ref={fileInputRef} style={{ display: 'none' }} accept=".csv" onChange={handleFileUpload} />
+          
           <button className="btn" onClick={() => setShowModal(true)}>
             <Plus size={18} /> Add Vendor
           </button>
@@ -241,6 +276,40 @@ const VendorManagement = () => {
           </div>
         </div>
       )}
+
+      {showMapping && uploadingFile && (
+        <CsvMappingModal
+          file={uploadingFile}
+          mode="vendor"
+          onCancel={() => {
+            setShowMapping(false);
+            setUploadingFile(null);
+          }}
+          onConfirm={handleMappingConfirm}
+        />
+      )}
+
+      {importSummary && (
+        <div className="modal-overlay">
+          <div className="modal-content" style={{ maxWidth: '600px', width: '90%' }}>
+            <div className="modal-header">
+              <h2>Import Summary</h2>
+              <button className="modal-close" onClick={() => setImportSummary(null)}>&times;</button>
+            </div>
+            
+            <div style={{ marginBottom: '1.5rem', backgroundColor: '#f9fafb', padding: '1rem', borderRadius: '8px' }}>
+               <p><strong>Total rows processed:</strong> {importSummary.processedRows}</p>
+               <p><strong>Vendors imported:</strong> {importSummary.importedCount}</p>
+               <p><strong>Already existed (skipped):</strong> {importSummary.skippedCount}</p>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '1.5rem' }}>
+              <button className="btn" onClick={() => setImportSummary(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };

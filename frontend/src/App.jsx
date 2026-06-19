@@ -12,6 +12,7 @@ import VendorManagement from './pages/admin/VendorManagement';
 import StaffManagement from './pages/admin/StaffManagement';
 import AlertCentre from './pages/admin/AlertCentre';
 import AdminBilling from './pages/admin/AdminBilling';
+import ProductMatching from './pages/admin/ProductMatching';
 
 // Staff Pages
 import StockUpdate from './pages/staff/StockUpdate';
@@ -53,6 +54,7 @@ const DashboardRouter = () => {
         <Route path="staff" element={<StaffManagement />} />
         <Route path="alerts" element={<AlertCentre />} />
         <Route path="billing" element={<AdminBilling />} />
+        <Route path="product-matching" element={<ProductMatching />} />
       </Routes>
     );
   }

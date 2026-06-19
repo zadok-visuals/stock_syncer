@@ -1,9 +1,11 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { getProducts, addProduct, editProduct, bulkUploadCSV, getVendors, bulkInviteVendors } from '../../utils/api';
 import { Upload, Plus, Download, RefreshCw, Filter, Edit2 } from 'lucide-react';
+import CsvMappingModal from '../../components/CsvMappingModal';
 
 const ProductManagement = () => {
+  const navigate = useNavigate();
   const location = useLocation();
   const [products, setProducts] = useState([]);
   const [vendors, setVendors] = useState([]);
@@ -12,6 +14,8 @@ const ProductManagement = () => {
   const [showEditModal, setShowEditModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(null);
+  const [showMapping, setShowMapping] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [formData, setFormData] = useState({ name: '', sku: '', category: '', unit: '', vendor_id: '', threshold: 10 });
   const [editFormData, setEditFormData] = useState({ product_id: '', name: '', sku: '', category: '', unit: '', threshold: 10 });
@@ -79,28 +83,25 @@ const ProductManagement = () => {
     }
   };
 
-  const handleFileUpload = async (e) => {
+  const handleFileUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    setUploadingFile(file);
+    setShowMapping(true);
+    e.target.value = null;
+  };
+
+  const handleMappingConfirm = async (mappedFile) => {
+    setShowMapping(false);
+    setUploadingFile(null);
     setUploading(true);
     try {
-      const response = await bulkUploadCSV(file);
-      setImportSummary(response.summary);
-      if (response.summary.newVendors && response.summary.newVendors.length > 0) {
-        setNewVendors(response.summary.newVendors.map(v => ({
-           ...v, 
-           email: '', 
-           contact_name: '', 
-           phone: '', 
-           selected: true 
-        })));
-      }
-      fetchInitialData();
+      await bulkUploadCSV(mappedFile);
+      navigate('/dashboard/product-matching');
     } catch (err) {
       alert(err.message);
     } finally {
       setUploading(false);
-      e.target.value = null;
     }
   };
 
@@ -216,12 +217,20 @@ const ProductManagement = () => {
             </tr>
           </thead>
           <tbody>
-            {(vendorFilter ? products.filter(p => p.vendor_id === vendorFilter) : products).map(p => (
+            {(vendorFilter ? products.filter(p => p.vendors?.some(v => v.vendor_id === vendorFilter)) : products).map(p => (
               <tr key={p.product_id}>
                 <td data-label="Name">{p.product_name}</td>
                 <td data-label="SKU">{p.sku}</td>
                 <td data-label="Category">{p.category}</td>
-                <td data-label="Vendor">{p.vendor_name}</td>
+                <td data-label="Vendor">
+                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                    {p.vendors && p.vendors.length > 0 ? p.vendors.map(v => (
+                      <span key={v.vendor_id} className="status-badge" style={{ backgroundColor: '#e5e7eb', color: '#374151', fontSize: '0.75rem' }}>{v.company_name}</span>
+                    )) : (
+                      <span className="status-badge" style={{ backgroundColor: '#fef3c7', color: '#92400e', fontSize: '0.75rem' }}>No Vendor Assigned</span>
+                    )}
+                  </div>
+                </td>
                 <td data-label="Stock">{p.quantity} {p.unit}</td>
                 <td data-label="Threshold">{p.threshold}</td>
                 <td data-label="Status">
@@ -413,6 +422,18 @@ const ProductManagement = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {showMapping && uploadingFile && (
+        <CsvMappingModal
+          file={uploadingFile}
+          mode="product"
+          onCancel={() => {
+            setShowMapping(false);
+            setUploadingFile(null);
+          }}
+          onConfirm={handleMappingConfirm}
+        />
       )}
 
     </div>

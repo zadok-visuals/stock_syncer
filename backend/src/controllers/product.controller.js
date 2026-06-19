@@ -8,10 +8,15 @@ exports.getProducts = async (req, res) => {
         
         // Use the view to get products with stock status
         const query = `
-            SELECT v.*, ven.company_name as vendor_name, p.category, p.sku, p.unit, p.active
+            SELECT v.*, p.category, p.sku, p.unit, p.active,
+                   (
+                       SELECT json_agg(json_build_object('vendor_id', ven.vendor_id, 'company_name', ven.company_name))
+                       FROM product_vendors pv
+                       JOIN vendors ven ON pv.vendor_id = ven.vendor_id
+                       WHERE pv.product_id = v.product_id
+                   ) as vendors
             FROM v_stock_status v
             JOIN products p ON v.product_id = p.product_id
-            JOIN vendors ven ON v.vendor_id = ven.vendor_id
             WHERE v.tenant_id = $1
             ORDER BY v.product_name ASC
         `;
@@ -38,6 +43,13 @@ exports.addProduct = async (req, res) => {
         );
         
         const productId = productResult.rows[0].product_id;
+
+        if (vendor_id) {
+            await db.query(
+                'INSERT INTO product_vendors (product_id, vendor_id, tenant_id) VALUES ($1, $2, $3)',
+                [productId, vendor_id, tenantId]
+            );
+        }
 
         // Create initial stock level of 0
         await db.query(
@@ -92,6 +104,34 @@ exports.editProduct = async (req, res) => {
     }
 };
 
+exports.updateVendors = async (req, res) => {
+    try {
+        const { tenantId } = req.user;
+        const { productId } = req.params;
+        const { vendorIds } = req.body;
+
+        if (!Array.isArray(vendorIds)) {
+            return res.status(400).json({ error: 'vendorIds must be an array' });
+        }
+
+        await db.query('BEGIN');
+        
+        await db.query('DELETE FROM product_vendors WHERE product_id = $1 AND tenant_id = $2', [productId, tenantId]);
+        
+        for (const vId of vendorIds) {
+            await db.query('INSERT INTO product_vendors (product_id, vendor_id, tenant_id) VALUES ($1, $2, $3)', [productId, vId, tenantId]);
+            billingController.recalculateVendorTiers(vId).catch(console.error);
+        }
+
+        await db.query('COMMIT');
+        res.json({ message: 'Vendors updated successfully' });
+    } catch (err) {
+        await db.query('ROLLBACK');
+        console.error(err);
+        res.status(500).json({ error: 'Failed to update vendors' });
+    }
+};
+
 const { queueAlertEmail } = require('../jobs/email.queue');
 
 exports.updateStock = async (req, res) => {
@@ -111,9 +151,8 @@ exports.updateStock = async (req, res) => {
 
         // 2. Fetch product and vendor info to check threshold
         const prodRes = await db.query(`
-            SELECT p.threshold, p.name as product_name, p.vendor_id, v.email as vendor_email, t.name as supermarket_name
+            SELECT p.threshold, p.name as product_name, t.name as supermarket_name
             FROM products p
-            JOIN vendors v ON p.vendor_id = v.vendor_id
             JOIN tenants t ON p.tenant_id = t.tenant_id
             WHERE p.product_id = $1 AND p.tenant_id = $2
         `, [productId, tenantId]);
@@ -140,18 +179,27 @@ exports.updateStock = async (req, res) => {
                 }
 
                 if (shouldAlert) {
-                    await db.query(
-                        'INSERT INTO alerts (product_id, tenant_id, vendor_id, status) VALUES ($1, $2, $3, $4)',
-                        [productId, tenantId, prod.vendor_id, 'pending']
-                    );
-                    
-                    // Queue Email Job
-                    await queueAlertEmail(prod.vendor_email, {
-                        product_name: prod.product_name,
-                        supermarket_name: prod.supermarket_name,
-                        quantity: qty,
-                        threshold: prod.threshold
-                    });
+                    const vendorsRes = await db.query(`
+                        SELECT v.vendor_id, v.email as vendor_email
+                        FROM product_vendors pv
+                        JOIN vendors v ON pv.vendor_id = v.vendor_id
+                        WHERE pv.product_id = $1
+                    `, [productId]);
+
+                    for (const vendor of vendorsRes.rows) {
+                        await db.query(
+                            'INSERT INTO alerts (product_id, tenant_id, vendor_id, status) VALUES ($1, $2, $3, $4)',
+                            [productId, tenantId, vendor.vendor_id, 'pending']
+                        );
+                        
+                        // Queue Email Job
+                        await queueAlertEmail(vendor.vendor_email, {
+                            product_name: prod.product_name,
+                            supermarket_name: prod.supermarket_name,
+                            quantity: qty,
+                            threshold: prod.threshold
+                        });
+                    }
                 }
             }
         }
@@ -203,10 +251,6 @@ exports.bulkUpload = async (req, res) => {
                         skippedRows.push(`Row ${i+1}: Missing product name — skipped`);
                         continue;
                     }
-                    if (!vendorName) {
-                        skippedRows.push(`Row ${i+1}: Missing vendor name — skipped`);
-                        continue;
-                    }
                     
                     if (isNaN(threshold)) {
                         threshold = 10;
@@ -252,38 +296,40 @@ exports.bulkUpload = async (req, res) => {
                     
                     // Vendor check
                     let vendorId = null;
-                    const vendorCheck = await db.query(
-                        `SELECT v.vendor_id, v.company_name 
-                         FROM vendors v 
-                         JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id 
-                         WHERE LOWER(v.company_name) = LOWER($1) AND vt.tenant_id = $2`,
-                        [vendorName, tenantId]
-                    );
-                    
-                    if (vendorCheck.rows.length > 0) {
-                        vendorId = vendorCheck.rows[0].vendor_id;
-                        if (!existingVendors.includes(vendorCheck.rows[0].company_name)) {
-                            existingVendors.push(vendorCheck.rows[0].company_name);
-                        }
-                    } else {
-                        // Check if we already auto-created this vendor in THIS loop
-                        const newVendorMatch = newVendors.find(v => v.company_name.toLowerCase() === vendorName.toLowerCase());
-                        if (newVendorMatch) {
-                            vendorId = newVendorMatch.vendor_id;
+                    if (vendorName) {
+                        const vendorCheck = await db.query(
+                            `SELECT v.vendor_id, v.company_name 
+                             FROM vendors v 
+                             JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id 
+                             WHERE LOWER(v.company_name) = LOWER($1) AND vt.tenant_id = $2`,
+                            [vendorName, tenantId]
+                        );
+                        
+                        if (vendorCheck.rows.length > 0) {
+                            vendorId = vendorCheck.rows[0].vendor_id;
+                            if (!existingVendors.includes(vendorCheck.rows[0].company_name)) {
+                                existingVendors.push(vendorCheck.rows[0].company_name);
+                            }
                         } else {
-                            // Create new vendor
-                            const vendorRes = await db.query(
-                                "INSERT INTO vendors (company_name, email, status, subscription_tier) VALUES ($1, '', 'pending_invite', 'starter') RETURNING vendor_id",
-                                [vendorName]
-                            );
-                            vendorId = vendorRes.rows[0].vendor_id;
-                            
-                            await db.query(
-                                "INSERT INTO vendor_tenants (vendor_id, tenant_id, status) VALUES ($1, $2, 'pending_invite')",
-                                [vendorId, tenantId]
-                            );
-                            
-                            newVendors.push({ vendor_id: vendorId, company_name: vendorName });
+                            // Check if we already auto-created this vendor in THIS loop
+                            const newVendorMatch = newVendors.find(v => v.company_name.toLowerCase() === vendorName.toLowerCase());
+                            if (newVendorMatch) {
+                                vendorId = newVendorMatch.vendor_id;
+                            } else {
+                                // Create new vendor
+                                const vendorRes = await db.query(
+                                    "INSERT INTO vendors (company_name, email, status, subscription_tier) VALUES ($1, '', 'pending_invite', 'starter') RETURNING vendor_id",
+                                    [vendorName]
+                                );
+                                vendorId = vendorRes.rows[0].vendor_id;
+                                
+                                await db.query(
+                                    "INSERT INTO vendor_tenants (vendor_id, tenant_id, status) VALUES ($1, $2, 'pending_invite')",
+                                    [vendorId, tenantId]
+                                );
+                                
+                                newVendors.push({ vendor_id: vendorId, company_name: vendorName });
+                            }
                         }
                     }
                     
@@ -292,6 +338,14 @@ exports.bulkUpload = async (req, res) => {
                         'INSERT INTO products (tenant_id, vendor_id, name, sku, category, unit, threshold) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING product_id',
                         [tenantId, vendorId, productName, row.sku, row.category, row.unit, threshold]
                     );
+
+                    if (vendorId) {
+                        await db.query(
+                            'INSERT INTO product_vendors (product_id, vendor_id, tenant_id) VALUES ($1, $2, $3)',
+                            [pRes.rows[0].product_id, vendorId, tenantId]
+                        );
+                        affectedVendorIds.add(vendorId);
+                    }
 
                     let initialQty = 0;
                     if (row.quantity !== undefined && row.quantity.trim() !== '') {

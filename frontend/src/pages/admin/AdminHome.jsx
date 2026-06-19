@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { getDashboardStats, getVendors } from '../../utils/api';
-import { Package, Users, Bell, Activity } from 'lucide-react';
+import { getDashboardStats, getVendors, getProducts } from '../../utils/api';
+import { Package, Users, Bell, Activity, AlertTriangle } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 const AdminHome = () => {
+  const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [error, setError] = useState(null);
   const [newVendors, setNewVendors] = useState([]);
   const [dismissed, setDismissed] = useState([]);
+  const [unmatchedCount, setUnmatchedCount] = useState(0);
+  const [unmatchedBannerDismissed, setUnmatchedBannerDismissed] = useState(false);
 
   useEffect(() => {
     getDashboardStats()
@@ -16,6 +20,11 @@ const AdminHome = () => {
     getVendors().then(vendors => {
       const recent = vendors.filter(v => v.link_status === 'active' && v.joined_date && new Date() - new Date(v.joined_date) < 24 * 60 * 60 * 1000);
       setNewVendors(recent);
+    }).catch(console.error);
+
+    getProducts().then(prods => {
+      const unmatched = prods.filter(p => !p.vendors || p.vendors.length === 0);
+      setUnmatchedCount(unmatched.length);
     }).catch(console.error);
   }, []);
 
@@ -32,6 +41,52 @@ const AdminHome = () => {
       ))}
       
       <h1>Dashboard Home</h1>
+
+      {/* Unmatched products banner */}
+      {!unmatchedBannerDismissed && unmatchedCount > 0 && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          background: 'linear-gradient(135deg, #fffbeb, #fef3c7)',
+          border: '1px solid #fcd34d',
+          borderRadius: '12px',
+          padding: '14px 18px',
+          marginBottom: '1.5rem',
+          flexWrap: 'wrap',
+          gap: '0.75rem',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#92400e' }}>
+            <AlertTriangle size={20} style={{ flexShrink: 0 }} />
+            <span style={{ fontWeight: 500 }}>
+              <strong>{unmatchedCount} product{unmatchedCount > 1 ? 's' : ''}</strong> still need{unmatchedCount === 1 ? 's' : ''} a vendor assigned.
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <button
+              onClick={() => navigate('/dashboard/product-matching')}
+              style={{
+                background: '#f59e0b',
+                color: '#fff',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '7px 16px',
+                fontWeight: 600,
+                fontSize: '0.875rem',
+                cursor: 'pointer',
+              }}
+            >
+              Finish matching
+            </button>
+            <button
+              onClick={() => setUnmatchedBannerDismissed(true)}
+              style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#92400e', fontSize: '1.2rem', lineHeight: 1 }}
+            >
+              &times;
+            </button>
+          </div>
+        </div>
+      )}
       
       <div className="grid-cards">
         <div className="modern-stat-card">

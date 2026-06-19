@@ -11,6 +11,13 @@
   --error: #d32f2f;           
   --success: #388e3c;
   --warning: #f57c00;
+
+  /* Aliases for ProductMatching and newer components */
+  --accent: #5c3b8a;
+  --accent-rgb: 92, 59, 138;
+  --bg: #F8FAFC;
+  --card-bg: #FFFFFF;
+  --text: #333333;
 }
 
 /* Alert / inline warning messages */
@@ -370,6 +377,38 @@ a:hover { text-decoration: underline; }
   background-color: #ffffff;
   background-image: radial-gradient(circle, #d1d5db 1px, transparent 1px);
   background-size: 24px 24px;
+}
+
+/* ── Desktop: vertically centre the login / register form ── */
+@media (min-width: 768px) {
+  .auth-split-right {
+    /* Already display:flex flex-direction:column from the base rule above.
+       Override overflow so the panel is exactly viewport-tall and flex
+       centering is computed against the full 100vh, not a scroll container. */
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    min-height: unset;   /* let height:100vh take precedence */
+    overflow-y: hidden;  /* panel is viewport-tall; inner form scrolls if needed */
+  }
+
+  /* The immediate child that wraps brand header + form container */
+  .mobile-auth-wrapper {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    max-width: 480px;
+  }
+
+  /* The form box itself: full width of the wrapper, preserves field padding */
+  .auth-split-form-container {
+    width: 100%;
+    max-width: 480px;
+    margin: 0;              /* parent flex centres it — no need for margin:auto */
+    padding: 2.5rem 0;      /* vertical breathing room; horizontal handled by wrapper max-width */
+  }
 }
 
 @media (max-width: 900px) {

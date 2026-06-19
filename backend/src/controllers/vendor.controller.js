@@ -248,3 +248,133 @@ exports.bulkInvite = async (req, res) => {
         res.status(500).json({ error: 'Failed to process bulk invites' });
     }
 };
+
+const { parse } = require('csv-parse');
+
+exports.bulkUpload = async (req, res) => {
+    if (!req.file) {
+        return res.status(400).json({ error: 'No CSV file uploaded' });
+    }
+
+    try {
+        const { tenantId } = req.user;
+        const csvData = req.file.buffer.toString('utf8');
+        
+        parse(csvData, { columns: true, skip_empty_lines: true }, async (err, records) => {
+            if (err) return res.status(400).json({ error: 'Failed to parse CSV' });
+
+            if (records.length === 0) {
+                return res.status(400).json({ error: 'No valid vendors found in this file.' });
+            }
+
+            try {
+                await db.query('BEGIN');
+                
+                let processedRows = 0;
+                let importedCount = 0;
+                let skippedCount = 0;
+                
+                for (let i = 0; i < records.length; i++) {
+                    const row = records[i];
+                    processedRows++;
+                    
+                    const vendorName = row.company_name ? row.company_name.trim() : null;
+                    if (!vendorName) continue;
+                    
+                    // Duplicate check (case-insensitive) for this tenant
+                    const dupCheck = await db.query(
+                        `SELECT v.vendor_id FROM vendors v 
+                         JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id
+                         WHERE vt.tenant_id = $1 AND LOWER(v.company_name) = LOWER($2)`,
+                        [tenantId, vendorName]
+                    );
+                    
+                    if (dupCheck.rows.length > 0) {
+                        skippedCount++;
+                        continue;
+                    }
+                    
+                    const email = row.email ? row.email.trim() : '';
+                    const phone = row.phone ? row.phone.trim() : null;
+                    const contact = row.contact_name ? row.contact_name.trim() : null;
+                    
+                    const vendorRes = await db.query(
+                        "INSERT INTO vendors (company_name, email, phone, contact_name, status, subscription_tier) VALUES ($1, $2, $3, $4, 'pending_invite', 'starter') RETURNING vendor_id",
+                        [vendorName, email, phone, contact]
+                    );
+                    
+                    await db.query(
+                        "INSERT INTO vendor_tenants (vendor_id, tenant_id, status) VALUES ($1, $2, 'pending_invite')",
+                        [vendorRes.rows[0].vendor_id, tenantId]
+                    );
+                    
+                    importedCount++;
+                }
+                
+                await db.query('COMMIT');
+                
+                res.json({ 
+                    message: `Successfully processed ${processedRows} rows`,
+                    summary: {
+                        processedRows,
+                        importedCount,
+                        skippedCount
+                    }
+                });
+            } catch (innerErr) {
+                await db.query('ROLLBACK');
+                console.error(innerErr);
+                res.status(500).json({ error: 'Database error during vendor bulk upload' });
+            }
+        });
+
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+};
+
+exports.createInline = async (req, res) => {
+    try {
+        const { tenantId } = req.user;
+        const { company_name } = req.body;
+
+        if (!company_name || !company_name.trim()) {
+            return res.status(400).json({ error: 'Vendor name is required' });
+        }
+
+        const name = company_name.trim();
+
+        // Check if already exists for this tenant
+        const dupCheck = await db.query(
+            `SELECT v.vendor_id, v.company_name FROM vendors v 
+             JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id
+             WHERE vt.tenant_id = $1 AND LOWER(v.company_name) = LOWER($2)`,
+            [tenantId, name]
+        );
+
+        if (dupCheck.rows.length > 0) {
+            return res.json({ vendor_id: dupCheck.rows[0].vendor_id, company_name: dupCheck.rows[0].company_name, existed: true });
+        }
+
+        await db.query('BEGIN');
+
+        const vendorRes = await db.query(
+            "INSERT INTO vendors (company_name, email, status, subscription_tier) VALUES ($1, '', 'pending_invite', 'starter') RETURNING vendor_id, company_name",
+            [name]
+        );
+
+        await db.query(
+            "INSERT INTO vendor_tenants (vendor_id, tenant_id, status) VALUES ($1, $2, 'pending_invite')",
+            [vendorRes.rows[0].vendor_id, tenantId]
+        );
+
+        await db.query('COMMIT');
+
+        res.status(201).json({ vendor_id: vendorRes.rows[0].vendor_id, company_name: vendorRes.rows[0].company_name, existed: false });
+    } catch (err) {
+        await db.query('ROLLBACK');
+        console.error(err);
+        res.status(500).json({ error: 'Failed to create vendor' });
+    }
+};
