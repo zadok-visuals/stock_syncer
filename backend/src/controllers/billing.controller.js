@@ -1,5 +1,5 @@
 const db = require('../db/pool');
-const { sendTierUpdateEmail } = require('../services/email.service');
+const { sendTierUpdateEmail, sendWelcomeEmail, sendTrialGrantedEmail } = require('../services/email.service');
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -180,14 +180,11 @@ exports.markTenantPaid = async (req, res) => {
         );
 
         if (tenant?.subscription_status === 'trial') {
-            const adminRes = await db.query("SELECT email FROM users WHERE tenant_id = $1 AND role = 'SUPERMARKET_ADMIN' LIMIT 1", [tenantId]);
+            const adminRes = await db.query("SELECT email, name FROM users WHERE tenant_id = $1 AND role = 'SUPERMARKET_ADMIN' LIMIT 1", [tenantId]);
             const adminEmail = adminRes.rows[0]?.email;
+            const adminName = adminRes.rows[0]?.name || 'Admin';
             if (adminEmail) {
-                console.log(`\n========================================`);
-                console.log(`MOCK EMAIL: Welcome to StockSync — your plan is now active`);
-                console.log(`To: ${adminEmail}`);
-                console.log(`Body: Thank you for upgrading. Your ${cycle === 'yearly' ? 'Yearly' : 'Monthly'} plan is now active and will renew on ${licenseExpiry.toDateString()}.`);
-                console.log(`========================================\n`);
+                await sendWelcomeEmail(adminEmail, adminName, 'supermarket');
             }
         }
 
@@ -213,11 +210,7 @@ exports.setTenantTrial = async (req, res) => {
         );
 
         if (tenant.admin_email) {
-            console.log(`\n========================================`);
-            console.log(`MOCK EMAIL: You've been granted a free trial on StockSync`);
-            console.log(`To: ${tenant.admin_email}`);
-            console.log(`Body: Good news — you now have free access to StockSync until ${new Date(trialEndDate).toLocaleDateString()}. Explore the platform and choose a plan anytime before your trial ends to continue uninterrupted.`);
-            console.log(`========================================\n`);
+            await sendTrialGrantedEmail(tenant.admin_email, tenant.name || 'Admin', 'supermarket');
         }
 
         res.json({ message: 'Trial applied' });
@@ -304,11 +297,7 @@ exports.markVendorPaid = async (req, res) => {
         );
 
         if (vendor?.status === 'trial' && vendor.email) {
-            console.log(`\n========================================`);
-            console.log(`MOCK EMAIL: Welcome to StockSync — your plan is now active`);
-            console.log(`To: ${vendor.email}`);
-            console.log(`Body: Thank you for upgrading. Your ${cycle === 'yearly' ? 'Yearly' : 'Monthly'} plan is now active and will renew on ${licenseExpiry.toDateString()}.`);
-            console.log(`========================================\n`);
+            await sendWelcomeEmail(vendor.email, vendor.company_name || 'Vendor', 'vendor');
         }
 
         res.json({ message: 'Marked as paid', license_expires_at: licenseExpiry });
@@ -450,11 +439,7 @@ exports.setVendorTrial = async (req, res) => {
         );
 
         if (vendor.email) {
-            console.log(`\n========================================`);
-            console.log(`MOCK EMAIL: You've been granted a free trial on StockSync`);
-            console.log(`To: ${vendor.email}`);
-            console.log(`Body: Good news — you now have free access to StockSync until ${new Date(trialEndDate).toLocaleDateString()}. Explore the platform and choose a plan anytime before your trial ends to continue uninterrupted.`);
-            console.log(`========================================\n`);
+            await sendTrialGrantedEmail(vendor.email, vendor.company_name || 'Vendor', 'vendor');
         }
 
         res.json({ message: 'Trial applied' });

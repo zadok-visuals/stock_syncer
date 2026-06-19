@@ -11,7 +11,16 @@ router.get('/profile', async (req, res) => {
     try {
         const db = require('../db/pool');
         const result = await db.query(
-            'SELECT id, name, email, role, tenant_id, vendor_id, status FROM users WHERE id = $1',
+            `SELECT 
+                u.id, u.name, u.email, u.role, u.tenant_id, u.vendor_id, u.status,
+                t.subscription_status AS tenant_subscription_status,
+                t.license_expires_at AS tenant_license_expires_at,
+                v.status AS vendor_subscription_status,
+                v.license_expires_at AS vendor_license_expires_at
+             FROM users u
+             LEFT JOIN tenants t ON u.tenant_id = t.tenant_id
+             LEFT JOIN vendors v ON u.vendor_id = v.vendor_id
+             WHERE u.id = $1`,
             [req.user.id]
         );
         if (result.rows.length === 0) {
@@ -27,7 +36,11 @@ router.get('/profile', async (req, res) => {
                 role: u.role,
                 tenantId: u.tenant_id,
                 vendorId: u.vendor_id,
-                status: u.status
+                status: u.status,
+                tenant_subscription_status: u.tenant_subscription_status,
+                tenant_license_expires_at: u.tenant_license_expires_at,
+                vendor_subscription_status: u.vendor_subscription_status,
+                vendor_license_expires_at: u.vendor_license_expires_at
             }
         });
     } catch (err) {

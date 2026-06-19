@@ -4,10 +4,12 @@ const multer = require('multer');
 const productController = require('../controllers/product.controller');
 const { verifyToken } = require('../middleware/auth.middleware');
 const { checkRole } = require('../middleware/rbac.middleware');
+const { requireActiveSubscription } = require('../middleware/billingGuard.middleware');
 
 const upload = multer({ storage: multer.memoryStorage() });
 
 router.use(verifyToken);
+router.use(requireActiveSubscription);
 
 // Accessible by Staff and Admin
 router.get('/', checkRole(['SUPERMARKET_ADMIN', 'SUPERMARKET_STAFF']), productController.getProducts);

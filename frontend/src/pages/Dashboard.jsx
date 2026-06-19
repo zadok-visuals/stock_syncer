@@ -2,6 +2,7 @@ import React, { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useNavigate, Outlet, Link, useLocation } from 'react-router-dom';
 import { LayoutDashboard, Package, Users, Contact, Bell, LogOut, CreditCard, User, Menu, AlertTriangle } from 'lucide-react';
+import LockedScreen from '../components/LockedScreen';
 
 const roleLabel = (role) => {
     switch(role) {
@@ -306,7 +307,17 @@ const Dashboard = () => {
                             </div>
                         );
                     })()}
-                    <Outlet />
+                    
+                    {(() => {
+                        const isRestrictedRoute = !location.pathname.includes('/billing') && !location.pathname.includes('/settings');
+                        const isTenantSuspended = (user.role === 'SUPERMARKET_ADMIN' || user.role === 'SUPERMARKET_STAFF') && user.tenant_subscription_status === 'suspended';
+                        const isVendorReadOnly = user.role === 'VENDOR' && user.vendor_subscription_status === 'read_only';
+                        
+                        if (isRestrictedRoute && (isTenantSuspended || isVendorReadOnly)) {
+                            return <LockedScreen />;
+                        }
+                        return <Outlet />;
+                    })()}
                 </main>
             </div>
 

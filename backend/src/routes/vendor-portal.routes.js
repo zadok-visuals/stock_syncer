@@ -3,8 +3,10 @@ const router = express.Router();
 const vendorPortalController = require('../controllers/vendor-portal.controller');
 const { verifyToken } = require('../middleware/auth.middleware');
 const { checkRole } = require('../middleware/rbac.middleware');
+const { requireActiveSubscription } = require('../middleware/billingGuard.middleware');
 
 router.use(verifyToken);
+router.use(requireActiveSubscription);
 router.use(checkRole(['VENDOR']));
 
 router.get('/stats', vendorPortalController.getStats);

@@ -97,22 +97,12 @@ const licenseExpiryCheck = async () => {
                     console.log(`[Cron] Trial ended, suspended tenant: ${row.name}`);
                     const emailType = 'TRIAL_ENDED';
                     if (!(await alreadySentRecently(row.email, emailType))) {
-                        console.log(`\n========================================`);
-                        console.log(`MOCK EMAIL: Your StockSync trial has ended`);
-                        console.log(`To: ${row.email}`);
-                        console.log(`Body: Your free trial has ended and your account is now restricted. To restore full access, please choose a plan and complete payment. [Choose a Plan]`);
-                        console.log(`========================================\n`);
-                        await db.query(`INSERT INTO email_logs (recipient_email, email_type, status) VALUES ($1, $2, 'sent')`, [row.email, emailType]);
+                        await sendLicenseReminderEmail(row.email, row.admin_name || row.name, 'supermarket', daysRemaining, row.trial_ends_at, true);
                     }
                 } else if (daysRemaining === 3 || daysRemaining === 1 || daysRemaining === 0) {
                     const emailType = `TRIAL_WARNING_${daysRemaining}`;
                     if (!(await alreadySentRecently(row.email, emailType))) {
-                        console.log(`\n========================================`);
-                        console.log(`MOCK EMAIL: Your StockSync trial ends in ${daysRemaining} days`);
-                        console.log(`To: ${row.email}`);
-                        console.log(`Body: Your 14-day free trial ends on ${expiry.toDateString()}. To continue using StockSync without interruption, please choose a plan and complete payment.`);
-                        console.log(`========================================\n`);
-                        await db.query(`INSERT INTO email_logs (recipient_email, email_type, status) VALUES ($1, $2, 'sent')`, [row.email, emailType]);
+                        await sendLicenseReminderEmail(row.email, row.admin_name || row.name, 'supermarket', daysRemaining, row.trial_ends_at, true);
                     }
                 }
             } else {
@@ -162,22 +152,12 @@ const licenseExpiryCheck = async () => {
                     console.log(`[Cron] Trial ended, read_only vendor: ${row.company_name}`);
                     const emailType = 'TRIAL_ENDED';
                     if (!(await alreadySentRecently(row.email, emailType))) {
-                        console.log(`\n========================================`);
-                        console.log(`MOCK EMAIL: Your StockSync trial has ended`);
-                        console.log(`To: ${row.email}`);
-                        console.log(`Body: Your free trial has ended and your account is now restricted. To restore full access, please choose a plan and complete payment. [Choose a Plan]`);
-                        console.log(`========================================\n`);
-                        await db.query(`INSERT INTO email_logs (recipient_email, email_type, status) VALUES ($1, $2, 'sent')`, [row.email, emailType]);
+                        await sendLicenseReminderEmail(row.email, row.company_name, 'vendor', daysRemaining, row.trial_ends_at, true);
                     }
                 } else if (daysRemaining === 3 || daysRemaining === 1 || daysRemaining === 0) {
                     const emailType = `TRIAL_WARNING_${daysRemaining}`;
                     if (!(await alreadySentRecently(row.email, emailType))) {
-                        console.log(`\n========================================`);
-                        console.log(`MOCK EMAIL: Your StockSync trial ends in ${daysRemaining} days`);
-                        console.log(`To: ${row.email}`);
-                        console.log(`Body: Your 14-day free trial ends on ${expiry.toDateString()}. To continue using StockSync without interruption, please choose a plan and complete payment.`);
-                        console.log(`========================================\n`);
-                        await db.query(`INSERT INTO email_logs (recipient_email, email_type, status) VALUES ($1, $2, 'sent')`, [row.email, emailType]);
+                        await sendLicenseReminderEmail(row.email, row.company_name, 'vendor', daysRemaining, row.trial_ends_at, true);
                     }
                 }
             } else {

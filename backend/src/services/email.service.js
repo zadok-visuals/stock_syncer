@@ -123,30 +123,31 @@ exports.sendTierUpdateEmail = async (email, companyName, newTier, newFee) => {
  * @param {number} daysRemaining  - negative = overdue
  * @param {Date|string} expiresAt
  */
-exports.sendLicenseReminderEmail = async (email, name, entityType, daysRemaining, expiresAt) => {
+exports.sendLicenseReminderEmail = async (email, name, entityType, daysRemaining, expiresAt, isTrial = false) => {
     const renewUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/dashboard/billing`;
     const expiryDateStr = new Date(expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     const entityLabel = entityType === 'vendor' ? 'vendor' : 'supermarket';
     const daysOverdue = daysRemaining < 0 ? Math.abs(daysRemaining) : 0;
+    const planType = isTrial ? 'trial' : 'license';
 
     let subject, urgencyHtml, emailType;
 
     if (daysRemaining === 0) {
-        subject = 'Your StockSync license has expired today';
-        urgencyHtml = `<p style="color:#dc2626;font-weight:bold;">Your access may be restricted if payment is not received. Renew now to continue using StockSync without interruption.</p>`;
-        emailType = 'LICENSE_EXPIRED_TODAY';
+        subject = `Your StockSync ${planType} has expired today`;
+        urgencyHtml = `<p style="color:#dc2626;font-weight:bold;">Your access may be restricted if payment is not received. ${isTrial ? 'Choose a plan' : 'Renew'} now to continue using StockSync without interruption.</p>`;
+        emailType = isTrial ? 'TRIAL_ENDED' : 'LICENSE_EXPIRED_TODAY';
     } else if (daysRemaining < 0) {
-        subject = `Action required: Your StockSync license is overdue`;
-        urgencyHtml = `<p style="color:#dc2626;font-weight:bold;">Your license expired on ${expiryDateStr} and is now <strong>${daysOverdue} day${daysOverdue !== 1 ? 's' : ''}</strong> overdue. Please renew immediately to restore full access.</p>`;
-        emailType = 'LICENSE_OVERDUE';
+        subject = `Action required: Your StockSync ${planType} is overdue`;
+        urgencyHtml = `<p style="color:#dc2626;font-weight:bold;">Your ${planType} expired on ${expiryDateStr} and is now <strong>${daysOverdue} day${daysOverdue !== 1 ? 's' : ''}</strong> overdue. Please ${isTrial ? 'choose a plan' : 'renew'} immediately to restore full access.</p>`;
+        emailType = isTrial ? 'TRIAL_OVERDUE' : 'LICENSE_OVERDUE';
     } else if (daysRemaining === 1) {
-        subject = 'Your StockSync license expires tomorrow';
-        urgencyHtml = `<p style="color:#d97706;font-weight:bold;">⚠️ Your ${entityLabel} license expires <strong>tomorrow</strong>. Renew now to avoid any service interruption.</p>`;
-        emailType = 'LICENSE_EXPIRES_TOMORROW';
+        subject = `Your StockSync ${planType} expires tomorrow`;
+        urgencyHtml = `<p style="color:#d97706;font-weight:bold;">⚠️ Your ${entityLabel} ${planType} expires <strong>tomorrow</strong>. ${isTrial ? 'Choose a plan' : 'Renew'} now to avoid any service interruption.</p>`;
+        emailType = isTrial ? 'TRIAL_EXPIRES_TOMORROW' : 'LICENSE_EXPIRES_TOMORROW';
     } else {
-        subject = `Your StockSync license expires in ${daysRemaining} days`;
-        urgencyHtml = `<p>Your ${entityLabel} license on StockSync will expire on <strong>${expiryDateStr}</strong>. To avoid any interruption to your service, please renew before then.</p>`;
-        emailType = `LICENSE_EXPIRES_IN_${daysRemaining}`;
+        subject = `Your StockSync ${planType} expires in ${daysRemaining} days`;
+        urgencyHtml = `<p>Your ${entityLabel} ${planType} on StockSync will expire on <strong>${expiryDateStr}</strong>. To avoid any interruption to your service, please ${isTrial ? 'choose a plan' : 'renew'} before then.</p>`;
+        emailType = isTrial ? `TRIAL_EXPIRES_IN_${daysRemaining}` : `LICENSE_EXPIRES_IN_${daysRemaining}`;
     }
 
     const html = `
@@ -155,7 +156,7 @@ exports.sendLicenseReminderEmail = async (email, name, entityType, daysRemaining
         ${urgencyHtml}
         <p>
             <a href="${renewUrl}" style="display:inline-block;padding:12px 24px;background-color:#5c3b8a;color:white;text-decoration:none;border-radius:6px;font-weight:bold;">
-                Renew Now
+                ${isTrial ? 'Choose a Plan' : 'Renew Now'}
             </a>
         </p>
         <hr />
@@ -165,10 +166,57 @@ exports.sendLicenseReminderEmail = async (email, name, entityType, daysRemaining
     `;
 
     const bodyText = daysRemaining < 0
-        ? `Your license expired on ${expiryDateStr} and is now ${daysOverdue} day(s) overdue. Renew immediately at: ${renewUrl}`
-        : `Your ${entityLabel} license expires on ${expiryDateStr}. Renew at: ${renewUrl}`;
+        ? `Your ${planType} expired on ${expiryDateStr} and is now ${daysOverdue} day(s) overdue. ${isTrial ? 'Choose a plan' : 'Renew'} immediately at: ${renewUrl}`
+        : `Your ${entityLabel} ${planType} expires on ${expiryDateStr}. ${isTrial ? 'Choose a plan' : 'Renew'} at: ${renewUrl}`;
 
     const text = `${subject}\n\nHi ${name},\n\n${bodyText}\n\nUnsubscribe: ${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe`;
 
     await sendEmail(email, subject, html, text, emailType);
+};
+
+// ─── Welcome / Payment Confirmation ──────────────────────────────────────────
+
+exports.sendWelcomeEmail = async (email, name, entityType) => {
+    const dashboardUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/dashboard`;
+    const entityLabel = entityType === 'vendor' ? 'vendor' : 'supermarket';
+    const subject = 'Welcome to StockSync — your plan is now active';
+    
+    const html = `
+        <h2>Welcome to StockSync!</h2>
+        <p>Hi ${name},</p>
+        <p>Your payment has been received and your ${entityLabel} plan is now fully active.</p>
+        <p>You now have uninterrupted access to all platform features.</p>
+        <p>
+            <a href="${dashboardUrl}" style="display:inline-block;padding:12px 24px;background-color:#16a34a;color:white;text-decoration:none;border-radius:6px;font-weight:bold;">
+                Go to Dashboard
+            </a>
+        </p>
+    `;
+
+    const text = `Welcome to StockSync!\n\nHi ${name},\nYour payment has been received and your ${entityLabel} plan is now active.\n\nGo to Dashboard: ${dashboardUrl}`;
+
+    await sendEmail(email, subject, html, text, 'WELCOME_EMAIL');
+};
+
+// ─── Trial Granted ───────────────────────────────────────────────────────────
+
+exports.sendTrialGrantedEmail = async (email, name, entityType) => {
+    const dashboardUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/dashboard`;
+    const subject = "You've been granted a free trial on StockSync";
+    
+    const html = `
+        <h2>Your Trial is Active</h2>
+        <p>Hi ${name},</p>
+        <p>We've activated a 14-day free trial on your account.</p>
+        <p>You can now explore all the features StockSync has to offer without any restrictions during this period.</p>
+        <p>
+            <a href="${dashboardUrl}" style="display:inline-block;padding:12px 24px;background-color:#5c3b8a;color:white;text-decoration:none;border-radius:6px;font-weight:bold;">
+                Get Started
+            </a>
+        </p>
+    `;
+
+    const text = `Your Trial is Active\n\nHi ${name},\nWe've activated a 14-day free trial on your account.\n\nGet Started: ${dashboardUrl}`;
+
+    await sendEmail(email, subject, html, text, 'TRIAL_GRANTED');
 };
