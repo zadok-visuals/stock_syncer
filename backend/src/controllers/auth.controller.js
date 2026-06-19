@@ -57,7 +57,7 @@ exports.register = async (req, res) => {
         if (role === 'SUPERMARKET_ADMIN' && !finalTenantId) {
             const tName = tenantName || `${name}'s Supermarket`;
             const tRes = await db.query(
-                "INSERT INTO tenants (name) VALUES ($1) RETURNING tenant_id",
+                "INSERT INTO tenants (name, subscription_status, trial_ends_at, license_expires_at) VALUES ($1, 'trial', NOW() + INTERVAL '14 days', NOW() + INTERVAL '14 days') RETURNING tenant_id",
                 [tName]
             );
             finalTenantId = tRes.rows[0].tenant_id;

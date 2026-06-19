@@ -82,13 +82,13 @@ exports.getLicenseStatus = async (req, res) => {
 
         if (role === 'VENDOR' && vendorId) {
             const result = await db.query(
-                'SELECT billing_cycle, license_expires_at, status AS account_status FROM vendors WHERE vendor_id = $1',
+                'SELECT billing_cycle, license_expires_at, trial_ends_at, status AS account_status FROM vendors WHERE vendor_id = $1',
                 [vendorId]
             );
             row = result.rows[0];
         } else if (tenantId) {
             const result = await db.query(
-                'SELECT billing_cycle, license_expires_at, subscription_status AS account_status FROM tenants WHERE tenant_id = $1',
+                'SELECT billing_cycle, license_expires_at, trial_ends_at, subscription_status AS account_status FROM tenants WHERE tenant_id = $1',
                 [tenantId]
             );
             row = result.rows[0];
@@ -96,12 +96,19 @@ exports.getLicenseStatus = async (req, res) => {
             return res.status(403).json({ error: 'No tenant or vendor ID on token' });
         }
 
-        if (!row || !row.license_expires_at) {
-            return res.json({ daysRemaining: null, status: 'active', billing_cycle: row?.billing_cycle || 'monthly', license_expires_at: null });
+        if (!row) {
+            return res.json({ daysRemaining: null, status: 'active', billing_cycle: 'monthly', license_expires_at: null });
+        }
+
+        const isTrial = row.account_status === 'trial';
+        const expiryDate = isTrial ? row.trial_ends_at : row.license_expires_at;
+
+        if (!expiryDate) {
+            return res.json({ daysRemaining: null, status: row.account_status || 'active', billing_cycle: row.billing_cycle || 'monthly', license_expires_at: null });
         }
 
         const now = new Date();
-        const expiry = new Date(row.license_expires_at);
+        const expiry = new Date(expiryDate);
         const diffMs = expiry - now;
         const daysRemaining = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 

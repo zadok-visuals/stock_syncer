@@ -12,7 +12,7 @@ EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
 DO $$ BEGIN
-    CREATE TYPE account_status AS ENUM ('active', 'suspended', 'locked', 'read_only');
+    CREATE TYPE account_status AS ENUM ('active', 'suspended', 'locked', 'read_only', 'trial');
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -55,7 +55,8 @@ ALTER TABLE vendors
     ADD COLUMN IF NOT EXISTS total_products INT DEFAULT 0,
     ADD COLUMN IF NOT EXISTS monthly_fee_auto DECIMAL(10,2) DEFAULT 0.00,
     ADD COLUMN IF NOT EXISTS billing_cycle VARCHAR(10) DEFAULT 'monthly',
-    ADD COLUMN IF NOT EXISTS license_expires_at TIMESTAMP WITH TIME ZONE;
+    ADD COLUMN IF NOT EXISTS license_expires_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMP WITH TIME ZONE;
 
 -- ───────────────────────────────────────────
 -- PRODUCTS TABLE — add missing columns only

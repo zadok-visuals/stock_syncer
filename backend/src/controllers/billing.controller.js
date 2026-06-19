@@ -160,10 +160,11 @@ exports.markTenantPaid = async (req, res) => {
 
         // Read current billing cycle to set correct expiry
         const cycleRes = await db.query(
-            'SELECT billing_cycle FROM tenants WHERE tenant_id = $1',
+            'SELECT name, billing_cycle, subscription_status FROM tenants WHERE tenant_id = $1',
             [tenantId]
         );
-        const cycle = cycleRes.rows[0]?.billing_cycle || 'monthly';
+        const tenant = cycleRes.rows[0];
+        const cycle = tenant?.billing_cycle || 'monthly';
         const nextMonth = new Date(now);
         nextMonth.setMonth(nextMonth.getMonth() + 1);
         const licenseExpiry = calcExpiry(cycle);
@@ -177,6 +178,19 @@ exports.markTenantPaid = async (req, res) => {
              WHERE tenant_id = $4`,
             [now, nextMonth, licenseExpiry, tenantId]
         );
+
+        if (tenant?.subscription_status === 'trial') {
+            const adminRes = await db.query("SELECT email FROM users WHERE tenant_id = $1 AND role = 'SUPERMARKET_ADMIN' LIMIT 1", [tenantId]);
+            const adminEmail = adminRes.rows[0]?.email;
+            if (adminEmail) {
+                console.log(`\n========================================`);
+                console.log(`MOCK EMAIL: Welcome to StockSync — your plan is now active`);
+                console.log(`To: ${adminEmail}`);
+                console.log(`Body: Thank you for upgrading. Your ${cycle === 'yearly' ? 'Yearly' : 'Monthly'} plan is now active and will renew on ${licenseExpiry.toDateString()}.`);
+                console.log(`========================================\n`);
+            }
+        }
+
         res.json({ message: 'Marked as paid', license_expires_at: licenseExpiry });
     } catch (err) {
         res.status(500).json({ error: 'Failed to mark as paid' });
@@ -187,10 +201,25 @@ exports.setTenantTrial = async (req, res) => {
     try {
         const { tenantId } = req.params;
         const { trialEndDate } = req.body;
+        
+        // Fetch tenant to get email
+        const tRes = await db.query('SELECT name, admin_email FROM tenants WHERE tenant_id = $1', [tenantId]);
+        if (tRes.rows.length === 0) return res.status(404).json({ error: 'Tenant not found' });
+        const tenant = tRes.rows[0];
+
         await db.query(
-            "UPDATE tenants SET trial_ends_at = $1, subscription_status = 'active' WHERE tenant_id = $2", 
+            "UPDATE tenants SET trial_ends_at = $1, license_expires_at = $1, subscription_status = 'trial' WHERE tenant_id = $2", 
             [trialEndDate, tenantId]
         );
+
+        if (tenant.admin_email) {
+            console.log(`\n========================================`);
+            console.log(`MOCK EMAIL: You've been granted a free trial on StockSync`);
+            console.log(`To: ${tenant.admin_email}`);
+            console.log(`Body: Good news — you now have free access to StockSync until ${new Date(trialEndDate).toLocaleDateString()}. Explore the platform and choose a plan anytime before your trial ends to continue uninterrupted.`);
+            console.log(`========================================\n`);
+        }
+
         res.json({ message: 'Trial applied' });
     } catch (err) {
         res.status(500).json({ error: 'Failed to set trial' });
@@ -255,10 +284,11 @@ exports.markVendorPaid = async (req, res) => {
 
         // Read current billing cycle to set correct expiry
         const cycleRes = await db.query(
-            'SELECT billing_cycle FROM vendors WHERE vendor_id = $1',
+            'SELECT company_name, email, billing_cycle, status FROM vendors WHERE vendor_id = $1',
             [vendorId]
         );
-        const cycle = cycleRes.rows[0]?.billing_cycle || 'monthly';
+        const vendor = cycleRes.rows[0];
+        const cycle = vendor?.billing_cycle || 'monthly';
         const nextMonth = new Date(now);
         nextMonth.setMonth(nextMonth.getMonth() + 1);
         const licenseExpiry = calcExpiry(cycle);
@@ -272,6 +302,15 @@ exports.markVendorPaid = async (req, res) => {
              WHERE vendor_id = $4`,
             [now, nextMonth, licenseExpiry, vendorId]
         );
+
+        if (vendor?.status === 'trial' && vendor.email) {
+            console.log(`\n========================================`);
+            console.log(`MOCK EMAIL: Welcome to StockSync — your plan is now active`);
+            console.log(`To: ${vendor.email}`);
+            console.log(`Body: Thank you for upgrading. Your ${cycle === 'yearly' ? 'Yearly' : 'Monthly'} plan is now active and will renew on ${licenseExpiry.toDateString()}.`);
+            console.log(`========================================\n`);
+        }
+
         res.json({ message: 'Marked as paid', license_expires_at: licenseExpiry });
     } catch (err) {
         res.status(500).json({ error: 'Failed to mark as paid' });
@@ -393,5 +432,33 @@ exports.recalculateVendorTiers = async (specificVendorId = null) => {
         }
     } catch (err) {
         console.error("Tier recalculation failed", err);
+    }
+};
+
+exports.setVendorTrial = async (req, res) => {
+    try {
+        const { vendorId } = req.params;
+        const { trialEndDate } = req.body;
+        
+        const vRes = await db.query('SELECT company_name, email FROM vendors WHERE vendor_id = $1', [vendorId]);
+        if (vRes.rows.length === 0) return res.status(404).json({ error: 'Vendor not found' });
+        const vendor = vRes.rows[0];
+
+        await db.query(
+            "UPDATE vendors SET trial_ends_at = $1, license_expires_at = $1, status = 'trial' WHERE vendor_id = $2", 
+            [trialEndDate, vendorId]
+        );
+
+        if (vendor.email) {
+            console.log(`\n========================================`);
+            console.log(`MOCK EMAIL: You've been granted a free trial on StockSync`);
+            console.log(`To: ${vendor.email}`);
+            console.log(`Body: Good news — you now have free access to StockSync until ${new Date(trialEndDate).toLocaleDateString()}. Explore the platform and choose a plan anytime before your trial ends to continue uninterrupted.`);
+            console.log(`========================================\n`);
+        }
+
+        res.json({ message: 'Trial applied' });
+    } catch (err) {
+        res.status(500).json({ error: 'Failed to set vendor trial' });
     }
 };

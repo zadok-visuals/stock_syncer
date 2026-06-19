@@ -39,7 +39,7 @@ exports.addVendor = async (req, res) => {
 
         // 1. Create vendor
         const vendorResult = await db.query(
-            "INSERT INTO vendors (company_name, contact_name, email, phone, status, subscription_tier) VALUES ($1, $2, $3, $4, 'invited', 'starter') RETURNING vendor_id",
+            "INSERT INTO vendors (company_name, contact_name, email, phone, status, subscription_tier, trial_ends_at, license_expires_at) VALUES ($1, $2, $3, $4, 'trial', 'starter', NOW() + INTERVAL '14 days', NOW() + INTERVAL '14 days') RETURNING vendor_id",
             [company_name, contact_name, email, phone]
         );
         const vendorId = vendorResult.rows[0].vendor_id;
@@ -299,7 +299,7 @@ exports.bulkUpload = async (req, res) => {
                     const contact = row.contact_name ? row.contact_name.trim() : null;
                     
                     const vendorRes = await db.query(
-                        "INSERT INTO vendors (company_name, email, phone, contact_name, status, subscription_tier) VALUES ($1, $2, $3, $4, 'pending_invite', 'starter') RETURNING vendor_id",
+                        "INSERT INTO vendors (company_name, email, phone, contact_name, status, subscription_tier, trial_ends_at, license_expires_at) VALUES ($1, $2, $3, $4, 'trial', 'starter', NOW() + INTERVAL '14 days', NOW() + INTERVAL '14 days') RETURNING vendor_id",
                         [vendorName, email, phone, contact]
                     );
                     

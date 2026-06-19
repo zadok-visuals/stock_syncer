@@ -96,7 +96,8 @@ const Dashboard = () => {
     const showBanner = !bannerDismissed &&
         licenseStatus &&
         licenseStatus.daysRemaining !== null &&
-        licenseStatus.daysRemaining <= 7;
+        ((licenseStatus.status === 'trial' && licenseStatus.daysRemaining <= 14) ||
+         (licenseStatus.status !== 'trial' && licenseStatus.daysRemaining <= 7));
 
     const isActive = (path) => location.pathname === path ? 'active' : '';
 
@@ -237,44 +238,68 @@ const Dashboard = () => {
                 </header>
 
                 <main className="main-content">
-                    {/* License Expiry Banner */}
+                    {/* License / Trial Expiry Banner */}
                     {showBanner && (() => {
+                        const isTrial = licenseStatus.status === 'trial';
                         const expired = licenseStatus.daysRemaining < 0;
                         const daysAbs = Math.abs(licenseStatus.daysRemaining);
                         const expiryDate = licenseStatus.license_expires_at
                             ? new Date(licenseStatus.license_expires_at).toLocaleDateString()
                             : '';
+
+                        let message = '';
+                        let linkText = '';
+
+                        if (isTrial) {
+                            if (expired) {
+                                message = `Your 14-day free trial ended ${daysAbs} day${daysAbs !== 1 ? 's' : ''} ago. Please add a payment method to restore full access.`;
+                                linkText = 'Choose a plan';
+                            } else if (licenseStatus.daysRemaining === 0) {
+                                message = 'Your 14-day free trial ends today! Please add a payment method to avoid losing access.';
+                                linkText = 'Choose a plan';
+                            } else {
+                                message = `Your 14-day free trial ends in ${licenseStatus.daysRemaining} day${licenseStatus.daysRemaining !== 1 ? 's' : ''}. Please add a payment method to avoid losing access.`;
+                                linkText = 'Add payment method';
+                            }
+                        } else {
+                            if (expired) {
+                                message = `Your license expired ${daysAbs} day${daysAbs !== 1 ? 's' : ''} ago.`;
+                                linkText = 'Renew now';
+                            } else if (licenseStatus.daysRemaining === 0) {
+                                message = 'Your license expires today!';
+                                linkText = 'Renew now';
+                            } else {
+                                message = `Your license expires in ${licenseStatus.daysRemaining} day${licenseStatus.daysRemaining !== 1 ? 's' : ''} (${expiryDate}).`;
+                                linkText = 'Renew now';
+                            }
+                        }
+
                         return (
                             <div style={{
                                 display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                                 gap: '1rem', flexWrap: 'wrap',
-                                background: expired ? 'rgba(220,38,38,0.08)' : 'rgba(217,119,6,0.08)',
-                                border: `1px solid ${expired ? '#dc2626' : '#d97706'}`,
+                                background: expired ? 'rgba(220,38,38,0.08)' : isTrial ? 'rgba(59,130,246,0.08)' : 'rgba(217,119,6,0.08)',
+                                border: `1px solid ${expired ? '#dc2626' : isTrial ? '#3b82f6' : '#d97706'}`,
                                 borderRadius: '10px', padding: '12px 16px', marginBottom: '1.25rem',
-                                color: expired ? '#991b1b' : '#92400e'
+                                color: expired ? '#991b1b' : isTrial ? '#1d4ed8' : '#92400e'
                             }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                     <AlertTriangle size={18} style={{ flexShrink: 0 }} />
                                     <span style={{ fontWeight: 500 }}>
-                                        {expired
-                                            ? `Your license expired ${daysAbs} day${daysAbs !== 1 ? 's' : ''} ago.`
-                                            : licenseStatus.daysRemaining === 0
-                                                ? 'Your license expires today!'
-                                                : `Your license expires in ${licenseStatus.daysRemaining} day${licenseStatus.daysRemaining !== 1 ? 's' : ''} (${expiryDate}).`
-                                        }
+                                        {message}
                                         {' '}
                                         <Link
                                             to="/dashboard/billing"
                                             style={{ color: 'inherit', fontWeight: 700, textDecoration: 'underline' }}
                                         >
-                                            Renew now
+                                            {linkText}
                                         </Link>
                                     </span>
                                 </div>
                                 <button
                                     onClick={() => setBannerDismissed(true)}
                                     style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontSize: '1.2rem', lineHeight: 1, flexShrink: 0 }}
-                                    aria-label="Dismiss license warning"
+                                    aria-label="Dismiss warning"
                                 >
                                     &times;
                                 </button>

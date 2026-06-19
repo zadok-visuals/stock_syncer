@@ -26,7 +26,7 @@ exports.createTenant = async (req, res) => {
 
         // Create tenant
         const tRes = await db.query(
-            "INSERT INTO tenants (name, address) VALUES ($1, $2) RETURNING tenant_id",
+            "INSERT INTO tenants (name, address, subscription_status, trial_ends_at, license_expires_at) VALUES ($1, $2, 'trial', NOW() + INTERVAL '14 days', NOW() + INTERVAL '14 days') RETURNING tenant_id",
             [name, address]
         );
         const tenantId = tRes.rows[0].tenant_id;

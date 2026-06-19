@@ -285,7 +285,7 @@ exports.bulkUpload = async (req, res) => {
                     if (existingProduct) {
                         const existingProdId = existingProduct.product_id;
                         
-                        // Check if any fields differ
+                        // Check if any product fields differ; only overwrite with non-empty CSV values
                         const newSku = rowSku || existingProduct.sku;
                         const newCategory = row.category?.trim() || existingProduct.category;
                         const newUnit = row.unit?.trim() || existingProduct.unit;
@@ -299,10 +299,6 @@ exports.bulkUpload = async (req, res) => {
                             newUnit !== existingProduct.unit ||
                             newThreshold !== existingProduct.threshold) {
                             
-                            // Do not modify product_vendors here. Vendor assignments 
-                            // are only changed via the Product Matching screen or 
-                            // Products Management page, never automatically during 
-                            // CSV re-import.
                             await db.query(
                                 `UPDATE products SET 
                                     name = $1, sku = $2, category = $3, unit = $4, threshold = $5
@@ -312,7 +308,66 @@ exports.bulkUpload = async (req, res) => {
                             isUpdated = true;
                         }
 
-                        // Check stock discrepancy
+                        // Resolve vendor for re-upload and upsert product_vendors if vendor_name present
+                        if (vendorName) {
+                            let resolvedVendorId = null;
+                            const vendorCheck = await db.query(
+                                `SELECT v.vendor_id, v.company_name 
+                                 FROM vendors v 
+                                 JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id 
+                                 WHERE LOWER(v.company_name) = LOWER($1) AND vt.tenant_id = $2`,
+                                [vendorName, tenantId]
+                            );
+                            if (vendorCheck.rows.length > 0) {
+                                resolvedVendorId = vendorCheck.rows[0].vendor_id;
+                                if (!existingVendors.includes(vendorCheck.rows[0].company_name)) {
+                                    existingVendors.push(vendorCheck.rows[0].company_name);
+                                }
+                            } else {
+                                // Reuse vendor already created earlier in this loop, or create anew
+                                const newVendorMatch = newVendors.find(v => v.company_name.toLowerCase() === vendorName.toLowerCase());
+                                if (newVendorMatch) {
+                                    resolvedVendorId = newVendorMatch.vendor_id;
+                                } else {
+                                    const vendorRes = await db.query(
+                                        "INSERT INTO vendors (company_name, email, status, subscription_tier, trial_ends_at, license_expires_at) VALUES ($1, '', 'trial', 'starter', NOW() + INTERVAL '14 days', NOW() + INTERVAL '14 days') RETURNING vendor_id",
+                                        [vendorName]
+                                    );
+                                    resolvedVendorId = vendorRes.rows[0].vendor_id;
+                                    await db.query(
+                                        "INSERT INTO vendor_tenants (vendor_id, tenant_id, status) VALUES ($1, $2, 'pending_invite')",
+                                        [resolvedVendorId, tenantId]
+                                    );
+                                    newVendors.push({ vendor_id: resolvedVendorId, company_name: vendorName });
+                                }
+                            }
+
+                            // Check if this product already has this vendor linked
+                            const pvCheck = await db.query(
+                                'SELECT 1 FROM product_vendors WHERE product_id = $1 AND vendor_id = $2 AND tenant_id = $3',
+                                [existingProdId, resolvedVendorId, tenantId]
+                            );
+                            if (pvCheck.rows.length === 0) {
+                                // Remove old vendor links for this product/tenant and insert the new one
+                                await db.query(
+                                    'DELETE FROM product_vendors WHERE product_id = $1 AND tenant_id = $2',
+                                    [existingProdId, tenantId]
+                                );
+                                await db.query(
+                                    'INSERT INTO product_vendors (product_id, vendor_id, tenant_id) VALUES ($1, $2, $3)',
+                                    [existingProdId, resolvedVendorId, tenantId]
+                                );
+                                // Also update the legacy vendor_id column on the product itself
+                                await db.query(
+                                    'UPDATE products SET vendor_id = $1 WHERE product_id = $2 AND tenant_id = $3',
+                                    [resolvedVendorId, existingProdId, tenantId]
+                                );
+                                isUpdated = true;
+                            }
+                            affectedVendorIds.add(resolvedVendorId);
+                        }
+
+                        // Check stock discrepancy (do not auto-apply; surface for admin review)
                         if (row.quantity !== undefined && row.quantity.trim() !== '') {
                             const uploadedQty = parseInt(row.quantity, 10);
                             if (!isNaN(uploadedQty) && uploadedQty >= 0) {
@@ -340,6 +395,7 @@ exports.bulkUpload = async (req, res) => {
                         }
                         continue;
                     }
+
                     
                     // Vendor check (Only for new products)
                     let vendorId = null;
@@ -365,7 +421,7 @@ exports.bulkUpload = async (req, res) => {
                             } else {
                                 // Create new vendor
                                 const vendorRes = await db.query(
-                                    "INSERT INTO vendors (company_name, email, status, subscription_tier) VALUES ($1, '', 'pending_invite', 'starter') RETURNING vendor_id",
+                                    "INSERT INTO vendors (company_name, email, status, subscription_tier, trial_ends_at, license_expires_at) VALUES ($1, '', 'trial', 'starter', NOW() + INTERVAL '14 days', NOW() + INTERVAL '14 days') RETURNING vendor_id",
                                     [vendorName]
                                 );
                                 vendorId = vendorRes.rows[0].vendor_id;

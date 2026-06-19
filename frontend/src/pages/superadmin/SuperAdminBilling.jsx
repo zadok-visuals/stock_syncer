@@ -15,6 +15,7 @@ const SuperAdminBilling = () => {
   const [editValue, setEditValue] = useState('');
   const [editNote, setEditNote] = useState('');
 
+
   const showToast = (message, type = 'success') => {
     setToast({ show: true, message, type });
     setTimeout(() => setToast({ show: false, message: '', type: 'success' }), 3000);
@@ -48,11 +49,16 @@ const SuperAdminBilling = () => {
     return new Date() > cutoff;
   };
 
-  const getLicenseBadge = (licenseExpiresAt) => {
+  const getLicenseBadge = (licenseExpiresAt, onTrial) => {
     if (!licenseExpiresAt) return null;
     const expiry = new Date(licenseExpiresAt);
     const now = new Date();
     const daysLeft = Math.floor((expiry - now) / (1000 * 60 * 60 * 24));
+
+    if (onTrial) {
+      if (daysLeft < 0) return { label: `Trial expired ${Math.abs(daysLeft)}d ago`, color: '#1d4ed8', bg: '#dbeafe' };
+      return { label: `Trial ends in ${daysLeft}d`, color: '#1d4ed8', bg: '#dbeafe' };
+    }
 
     if (daysLeft < 0) return { label: `Expired ${Math.abs(daysLeft)}d ago`, color: '#dc2626', bg: '#fee2e2' };
     if (daysLeft <= 3) return { label: `${daysLeft}d left`, color: '#dc2626', bg: '#fee2e2' };
@@ -71,13 +77,13 @@ const SuperAdminBilling = () => {
     }
   };
 
-  const applyTrial = async (tenantId) => {
+  const applyTrial = async (type, id) => {
     const days = prompt('Enter number of trial days:', '14');
     if (!days) return;
     const endDate = new Date();
     endDate.setDate(endDate.getDate() + parseInt(days));
     try {
-      await api.post(`/super-admin/billing/tenants/${tenantId}/trial`, { trialEndDate: endDate.toISOString() });
+      await api.post(`/super-admin/billing/${type}s/${id}/trial`, { trialEndDate: endDate.toISOString() });
       fetchBilling();
       showToast(`Trial applied until ${endDate.toLocaleDateString()}`);
     } catch (err) {
@@ -266,8 +272,8 @@ const SuperAdminBilling = () => {
 
       {/* ── Supermarket Table ───────────────────────────────────────────────── */}
       {activeTab === 'supermarkets' && (
-        <div className="table-container" style={{ overflow: 'visible' }}>
-          <table>
+        <div className="table-container billing-table-wrapper">
+          <table className="billing-table">
             <thead>
               <tr>
                 <th>Supermarket</th>
@@ -282,8 +288,9 @@ const SuperAdminBilling = () => {
             <tbody>
               {tenants.map(t => {
                 const overdue = isOverdue(t.next_billing_date);
-                const onTrial = t.trial_ends_at && new Date(t.trial_ends_at) > new Date();
-                const licenseBadge = getLicenseBadge(t.license_expires_at);
+                const isTrial = t.subscription_status === 'trial';
+                const expiryDate = isTrial ? t.trial_ends_at : t.license_expires_at;
+                const licenseBadge = getLicenseBadge(expiryDate, isTrial);
                 return (
                   <tr key={t.tenant_id} style={{ background: overdue ? 'rgba(239,68,68,0.05)' : 'none' }}>
                     <td data-label="Supermarket">
@@ -302,13 +309,13 @@ const SuperAdminBilling = () => {
                           </select>
                         ))
                       ) : (
-                        <div onClick={() => handleEditClick('tenant', t.tenant_id, 'status', onTrial ? 'trial' : t.subscription_status)} style={{ cursor: 'pointer' }}>
-                          <span className={`status-badge ${t.subscription_status === 'active' && !onTrial ? 'status-ok' : (onTrial ? 'status-pending' : 'status-critical')}`}>
-                            {onTrial ? 'Trial' : t.subscription_status}
+                        <div onClick={() => handleEditClick('tenant', t.tenant_id, 'status', isTrial ? 'trial' : t.subscription_status)} style={{ cursor: 'pointer' }}>
+                          <span className={`status-badge ${t.subscription_status === 'active' && !isTrial ? 'status-ok' : (isTrial ? 'status-pending' : 'status-critical')}`}>
+                            {isTrial ? 'Trial' : t.subscription_status}
                           </span>
                         </div>
                       )}
-                      {onTrial && (
+                      {isTrial && (
                         <div style={{ marginTop: '0.25rem' }}>
                           {editingField.type === 'tenant' && editingField.id === t.tenant_id && editingField.field === 'trial_ends_at' ? (
                             renderInlineEdit('tenant', t.tenant_id, 'trial_ends_at', (
@@ -372,7 +379,7 @@ const SuperAdminBilling = () => {
                       <button className="btn" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => handleMarkPaid('tenant', t.tenant_id)}>
                         <DollarSign size={14} style={{ marginRight: '4px' }} /> Mark Paid
                       </button>
-                      <button className="btn btn-outline" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => applyTrial(t.tenant_id)}>
+                      <button className="btn btn-outline" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => applyTrial('tenant', t.tenant_id)}>
                         <Gift size={14} />
                       </button>
                     </td>
@@ -387,8 +394,8 @@ const SuperAdminBilling = () => {
 
       {/* ── Vendor Table ────────────────────────────────────────────────────── */}
       {activeTab === 'vendors' && (
-        <div className="table-container" style={{ overflow: 'visible' }}>
-          <table>
+        <div className="table-container billing-table-wrapper">
+          <table className="billing-table">
             <thead>
               <tr>
                 <th>Vendor Company</th>
@@ -403,8 +410,10 @@ const SuperAdminBilling = () => {
             <tbody>
               {vendors.map(v => {
                 const overdue = isOverdue(v.next_billing_date);
+                const isTrial = v.status === 'trial';
+                const expiryDate = isTrial ? v.trial_ends_at : v.license_expires_at;
                 const tierInfo = getVendorTier(v);
-                const licenseBadge = getLicenseBadge(v.license_expires_at);
+                const licenseBadge = getLicenseBadge(expiryDate, isTrial);
                 return (
                   <tr key={v.vendor_id} style={{ background: overdue ? 'rgba(239,68,68,0.05)' : 'none' }}>
                     <td data-label="Vendor Company">
@@ -506,6 +515,9 @@ const SuperAdminBilling = () => {
                     <td data-label="Actions" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                       <button className="btn" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => handleMarkPaid('vendor', v.vendor_id)}>
                         <DollarSign size={14} style={{ marginRight: '4px' }} /> Mark Paid
+                      </button>
+                      <button className="btn btn-outline" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => applyTrial('vendor', v.vendor_id)}>
+                        <Gift size={14} />
                       </button>
                       {editingField.type === 'vendor' && editingField.id === v.vendor_id && editingField.field === 'status' ? (
                         renderInlineEdit('vendor', v.vendor_id, 'status', (

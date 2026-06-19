@@ -1233,3 +1233,30 @@ tr:last-child td { border-bottom: none; }
     width: 100%;
   }
 }
+
+/* Responsive Mobile Table Scroll Layout */
+.billing-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.billing-table {
+  min-width: 900px;
+}
+
+.billing-table thead th {
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 2;
+}
+
+/* Specific Column Widths for Billing Table */
+.billing-table th:nth-child(1), .billing-table td:nth-child(1) { min-width: 160px; }
+.billing-table th:nth-child(2), .billing-table td:nth-child(2) { min-width: 200px; }
+.billing-table th:nth-child(3), .billing-table td:nth-child(3) { min-width: 100px; }
+.billing-table th:nth-child(4), .billing-table td:nth-child(4) { min-width: 100px; }
+.billing-table th:nth-child(5), .billing-table td:nth-child(5) { min-width: 110px; }
+.billing-table th:nth-child(6), .billing-table td:nth-child(6) { min-width: 120px; }
+.billing-table th:nth-child(7), .billing-table td:nth-child(7) { min-width: 180px; }
