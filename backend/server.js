@@ -13,6 +13,7 @@ const vendorPortalRoutes = require('./src/routes/vendor-portal.routes');
 const superAdminRoutes = require('./src/routes/super-admin.routes');
 const invitationRoutes = require('./src/routes/invitation.routes');
 const paymentRoutes = require('./src/routes/payment.routes');
+const cronRoutes = require('./src/routes/cron.routes');
 
 // Init Cron Jobs
 require('./src/jobs/cron');
@@ -50,6 +51,7 @@ app.use('/api/vendor-portal', vendorPortalRoutes);
 app.use('/api/super-admin', superAdminRoutes);
 app.use('/api/invitations', invitationRoutes);
 app.use('/api/payments', paymentRoutes);
+app.use('/api/cron', cronRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

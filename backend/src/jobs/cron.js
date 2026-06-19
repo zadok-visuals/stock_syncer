@@ -66,6 +66,11 @@ const alreadySentRecently = async (email, emailType, withinHours = 47) => {
 
 const licenseExpiryCheck = async () => {
     console.log('[Cron] Running license expiry check...');
+    let accountsChecked = 0;
+    let accountsUpdated = 0;
+    let emailsSent = 0;
+    let jobStatus = 'success';
+    let errorMessage = null;
 
     try {
         // ── Tenants ──────────────────────────────────────────────────────────
@@ -80,6 +85,7 @@ const licenseExpiryCheck = async () => {
 
         for (const row of tenantsRes.rows) {
             if (!row.email) continue;
+            accountsChecked++;
 
             const now = new Date();
             const isTrial = row.subscription_status === 'trial';
@@ -91,25 +97,27 @@ const licenseExpiryCheck = async () => {
             const daysRemaining = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
             if (isTrial) {
-                // Trial specific logic: set to read_only (not suspended) when trial expires without payment
                 if (daysRemaining < 0 && !row.last_payment_date && row.subscription_status !== 'read_only' && row.subscription_status !== 'suspended') {
                     await db.query("UPDATE tenants SET subscription_status = 'read_only' WHERE tenant_id = $1", [row.tenant_id]);
                     console.log(`[Cron] Trial ended, set read_only tenant: ${row.name}`);
+                    accountsUpdated++;
                     const emailType = 'TRIAL_ENDED';
                     if (!(await alreadySentRecently(row.email, emailType))) {
                         await sendLicenseReminderEmail(row.email, row.admin_name || row.name, 'supermarket', daysRemaining, row.trial_ends_at, true);
+                        emailsSent++;
                     }
                 } else if (daysRemaining === 3 || daysRemaining === 1 || daysRemaining === 0) {
                     const emailType = `TRIAL_WARNING_${daysRemaining}`;
                     if (!(await alreadySentRecently(row.email, emailType))) {
                         await sendLicenseReminderEmail(row.email, row.admin_name || row.name, 'supermarket', daysRemaining, row.trial_ends_at, true);
+                        emailsSent++;
                     }
                 }
             } else {
-                // Standard License logic: set to read_only after 7-day grace period (not suspended — that's reserved for manual bans)
                 if (daysRemaining < -7 && row.subscription_status !== 'read_only' && row.subscription_status !== 'suspended') {
                     await db.query("UPDATE tenants SET subscription_status = 'read_only' WHERE tenant_id = $1", [row.tenant_id]);
                     console.log(`[Cron] License overdue >7 days, set read_only tenant: ${row.name}`);
+                    accountsUpdated++;
                 }
 
                 const shouldSend = REMINDER_DAYS.has(daysRemaining) || (daysRemaining < 0 && Math.abs(daysRemaining) % 3 === 0);
@@ -121,6 +129,7 @@ const licenseExpiryCheck = async () => {
 
                     if (!(await alreadySentRecently(row.email, emailType))) {
                         await sendLicenseReminderEmail(row.email, row.admin_name || row.name, 'supermarket', daysRemaining, row.license_expires_at);
+                        emailsSent++;
                     }
                 }
             }
@@ -136,6 +145,7 @@ const licenseExpiryCheck = async () => {
         `);
 
         for (const row of vendorsRes.rows) {
+            accountsChecked++;
             const now = new Date();
             const isTrial = row.status === 'trial';
             const expiryDate = isTrial ? row.trial_ends_at : row.license_expires_at;
@@ -146,25 +156,27 @@ const licenseExpiryCheck = async () => {
             const daysRemaining = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
             if (isTrial) {
-                // Trial specific logic
                 if (daysRemaining < 0 && !row.last_payment_date && row.status !== 'read_only') {
                     await db.query("UPDATE vendors SET status = 'read_only' WHERE vendor_id = $1", [row.vendor_id]);
                     console.log(`[Cron] Trial ended, read_only vendor: ${row.company_name}`);
+                    accountsUpdated++;
                     const emailType = 'TRIAL_ENDED';
                     if (!(await alreadySentRecently(row.email, emailType))) {
                         await sendLicenseReminderEmail(row.email, row.company_name, 'vendor', daysRemaining, row.trial_ends_at, true);
+                        emailsSent++;
                     }
                 } else if (daysRemaining === 3 || daysRemaining === 1 || daysRemaining === 0) {
                     const emailType = `TRIAL_WARNING_${daysRemaining}`;
                     if (!(await alreadySentRecently(row.email, emailType))) {
                         await sendLicenseReminderEmail(row.email, row.company_name, 'vendor', daysRemaining, row.trial_ends_at, true);
+                        emailsSent++;
                     }
                 }
             } else {
-                // Standard License logic
                 if (daysRemaining < -7 && row.status === 'active') {
                     await db.query("UPDATE vendors SET status = 'read_only' WHERE vendor_id = $1", [row.vendor_id]);
                     console.log(`[Cron] Set vendor to read_only: ${row.company_name}`);
+                    accountsUpdated++;
                 }
 
                 const shouldSend = REMINDER_DAYS.has(daysRemaining) || (daysRemaining < 0 && Math.abs(daysRemaining) % 3 === 0);
@@ -176,6 +188,7 @@ const licenseExpiryCheck = async () => {
 
                     if (!(await alreadySentRecently(row.email, emailType))) {
                         await sendLicenseReminderEmail(row.email, row.company_name, 'vendor', daysRemaining, row.license_expires_at);
+                        emailsSent++;
                     }
                 }
             }
@@ -184,11 +197,24 @@ const licenseExpiryCheck = async () => {
         console.log('[Cron] License expiry check complete.');
     } catch (err) {
         console.error('[Cron] License expiry check failed:', err);
+        jobStatus = 'failed';
+        errorMessage = err.message;
+    } finally {
+        try {
+            await db.query(`
+                INSERT INTO job_run_logs (job_name, accounts_checked, accounts_updated, emails_sent, status, error_message)
+                VALUES ($1, $2, $3, $4, $5, $6)
+            `, ['daily-license-check', accountsChecked, accountsUpdated, emailsSent, jobStatus, errorMessage]);
+        } catch (logErr) {
+            console.error('[Cron] Failed to log job run:', logErr);
+        }
     }
+    
+    return { accountsChecked, accountsUpdated, emailsSent, jobStatus };
 };
 
 // Run at 07:05 UTC daily (avoids collision with digest at 07:00)
 cron.schedule('5 7 * * *', licenseExpiryCheck);
 
-// Export so it can be called manually in tests
+// Export so it can be called manually in tests or via API
 module.exports = { licenseExpiryCheck };
