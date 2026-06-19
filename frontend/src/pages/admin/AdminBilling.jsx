@@ -23,18 +23,46 @@ const AdminBilling = () => {
   }, []);
 
   const handleCycleChange = async (newCycle) => {
-    if (newCycle === billing?.billing_cycle) return;
-    if (!window.confirm(`Switch to ${newCycle} billing? Your fee will change to ₦${newCycle === 'yearly' ? YEARLY_FEE.toLocaleString() : MONTHLY_FEE.toLocaleString()} and your license will be extended accordingly.`)) return;
+    if (newCycle === billing?.billing_cycle && !billing?.pending_billing_cycle) return;
+    
+    let msg = `Switch to ${newCycle} billing?`;
+    if (newCycle === billing?.billing_cycle && billing?.pending_billing_cycle) {
+        msg = `Cancel your pending switch and remain on ${newCycle} billing?`;
+    }
+
+    if (!window.confirm(msg)) return;
     setChangingCycle(true);
     try {
-      await api.put('/dashboard/billing-cycle', { billing_cycle: newCycle });
+      const res = await api.put('/dashboard/billing-cycle', { billing_cycle: newCycle });
       fetchBilling();
-      setCycleToast(`Switched to ${newCycle} billing ✓`);
+      setCycleToast(res.data.message || `Switched to ${newCycle} billing ✓`);
       setTimeout(() => setCycleToast(''), 3500);
     } catch (err) {
       console.error(err);
     } finally {
       setChangingCycle(false);
+    }
+  };
+
+  const handleToggleAutoRenew = async () => {
+    try {
+        const newVal = !billing.auto_renew_enabled;
+        await api.post('/payment/auto-renew', { entityId: billing.tenant_id, entityType: 'tenant', enabled: newVal });
+        fetchBilling();
+    } catch (err) {
+        console.error('Toggle failed', err);
+        alert('Failed to update auto-renewal');
+    }
+  };
+
+  const handleRemoveCard = async () => {
+    if (!window.confirm('Remove saved card? Auto-renewal will be disabled.')) return;
+    try {
+        await api.post('/payment/remove-card', { entityId: billing.tenant_id, entityType: 'tenant' });
+        fetchBilling();
+    } catch (err) {
+        console.error('Remove card failed', err);
+        alert('Failed to remove card');
     }
   };
 
@@ -101,6 +129,7 @@ const AdminBilling = () => {
               </div>
               <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px' }}>Monthly billing</div>
               {cycle === 'monthly' && <div style={{ marginTop: '6px', fontSize: '0.75rem', color: 'var(--primary)', fontWeight: 600 }}>✓ Active</div>}
+              {billing.pending_billing_cycle === 'monthly' && <div style={{ marginTop: '6px', fontSize: '0.75rem', color: '#d97706', fontWeight: 600 }}>◷ Pending Switch</div>}
             </button>
 
             <button
@@ -126,9 +155,16 @@ const AdminBilling = () => {
               </div>
               <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px' }}>Yearly billing · 1 payment</div>
               {cycle === 'yearly' && <div style={{ marginTop: '6px', fontSize: '0.75rem', color: '#7c3aed', fontWeight: 600 }}>✓ Active</div>}
+              {billing.pending_billing_cycle === 'yearly' && <div style={{ marginTop: '6px', fontSize: '0.75rem', color: '#d97706', fontWeight: 600 }}>◷ Pending Switch</div>}
             </button>
           </div>
           {cycleToast && <p style={{ marginTop: '0.5rem', color: '#16a34a', fontSize: '0.875rem', fontWeight: 500 }}>{cycleToast}</p>}
+          {billing.pending_billing_cycle && (
+              <div style={{ marginTop: '0.75rem', padding: '0.75rem', background: '#fef3c7', borderRadius: '8px', border: '1px solid #fde68a', fontSize: '0.85rem', color: '#92400e' }}>
+                  <strong>Pending Change:</strong> Your billing cycle will switch to <strong>{billing.pending_billing_cycle}</strong> at the end of your current cycle ({expiresAt?.toLocaleDateString()}).
+                  <button onClick={() => handleCycleChange(cycle)} style={{ background: 'none', border: 'none', color: '#b45309', textDecoration: 'underline', cursor: 'pointer', marginLeft: '5px' }}>Cancel Switch</button>
+              </div>
+          )}
         </div>
 
         {/* Stats grid */}
@@ -163,16 +199,57 @@ const AdminBilling = () => {
               <h4 style={{ margin: '0 0 0.5rem 0' }}>Settle Subscription</h4>
               <p style={{ margin: 0, color: 'var(--text-muted)' }}>Pay your {cycle} platform fee to maintain access.</p>
             </div>
-            <PayButton
-              entityId={billing.tenant_id}
-              entityType="tenant"
-              amount={billing.monthly_fee}
-              email={user?.email}
-              name={user?.name}
-              onPaymentSuccess={fetchBilling}
-            />
+            {billing.subscription_status === 'active' && daysRemaining > 7 ? (
+                <div style={{ padding: '0.5rem 1rem', background: '#dcfce7', color: '#166534', borderRadius: '6px', fontWeight: 500 }}>
+                    Plan Active — Renew closer to expiry
+                </div>
+            ) : (
+                <PayButton
+                entityId={billing.tenant_id}
+                entityType="tenant"
+                amount={billing.monthly_fee}
+                email={user?.email}
+                name={user?.name}
+                onPaymentSuccess={fetchBilling}
+                />
+            )}
           </div>
         )}
+
+        {/* Auto-Renew Section */}
+        <div style={{ marginBottom: '2rem', padding: '1.5rem', border: '1px solid var(--border)', borderRadius: '8px', background: 'var(--bg-light)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div>
+                    <h4 style={{ margin: '0 0 0.5rem 0' }}>Auto-Renewal</h4>
+                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.9rem', maxWidth: '400px' }}>
+                        Automatically renew your subscription at the end of your billing cycle.
+                    </p>
+                </div>
+                {billing.flw_card_token ? (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                        <input type="checkbox" checked={billing.auto_renew_enabled} onChange={handleToggleAutoRenew} style={{ width: '18px', height: '18px' }} />
+                        <span style={{ fontWeight: 500 }}>Enable Auto-Renew</span>
+                    </label>
+                ) : (
+                    <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>Pay once to securely save a card</span>
+                )}
+            </div>
+
+            {billing.card_last_four && (
+                <div style={{ marginTop: '1rem', padding: '1rem', background: 'white', borderRadius: '6px', border: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <CreditCard size={20} color="#6b7280" />
+                        <div>
+                            <div style={{ fontWeight: 500 }}>Card ending in •••• {billing.card_last_four}</div>
+                            <div style={{ fontSize: '0.8rem', color: '#6b7280' }}>Expires {billing.card_expiry}</div>
+                        </div>
+                    </div>
+                    <button onClick={handleRemoveCard} style={{ background: 'none', border: 'none', color: '#ef4444', fontWeight: 500, cursor: 'pointer', fontSize: '0.9rem' }}>
+                        Remove
+                    </button>
+                </div>
+            )}
+        </div>
 
         <div>
           <h4>Included in your plan:</h4>

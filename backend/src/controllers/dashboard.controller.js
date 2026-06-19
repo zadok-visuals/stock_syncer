@@ -138,16 +138,70 @@ exports.updateBillingCycle = async (req, res) => {
             return res.status(400).json({ error: 'billing_cycle must be "monthly" or "yearly"' });
         }
 
+        // Fetch current state
+        const result = await db.query(
+            `SELECT billing_cycle, subscription_status, license_expires_at, pending_billing_cycle
+             FROM tenants WHERE tenant_id = $1`,
+            [tenantId]
+        );
+        const tenant = result.rows[0];
+        if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+
+        const currentCycle = tenant.billing_cycle || 'monthly';
+        const expiry = tenant.license_expires_at ? new Date(tenant.license_expires_at) : null;
+        const daysRemaining = expiry ? Math.floor((expiry - new Date()) / (1000 * 60 * 60 * 24)) : -1;
+        const isActivePlan = tenant.subscription_status === 'active' && daysRemaining > 0;
+
+        // Cancelling a pending switch — user toggled back to current active cycle
+        if (billing_cycle === currentCycle && tenant.pending_billing_cycle) {
+            await db.query(
+                'UPDATE tenants SET pending_billing_cycle = NULL WHERE tenant_id = $1',
+                [tenantId]
+            );
+            return res.json({ message: `Plan switch cancelled. You'll remain on ${currentCycle} billing.`, pending_cancelled: true });
+        }
+
+        // No change and nothing pending
+        if (billing_cycle === currentCycle) {
+            return res.json({ message: 'Already on this billing cycle.' });
+        }
+
+        // Active plan — defer the switch
+        if (isActivePlan) {
+            await db.query(
+                'UPDATE tenants SET pending_billing_cycle = $1 WHERE tenant_id = $2',
+                [billing_cycle, tenantId]
+            );
+
+            // Send confirmation email
+            try {
+                const adminRes = await db.query(
+                    "SELECT email, name FROM users WHERE tenant_id = $1 AND role = 'SUPERMARKET_ADMIN' LIMIT 1",
+                    [tenantId]
+                );
+                const admin = adminRes.rows[0];
+                if (admin?.email) {
+                    const { sendPlanSwitchRequestedEmail } = require('../services/email.service');
+                    await sendPlanSwitchRequestedEmail(admin.email, admin.name || 'Admin', currentCycle, billing_cycle, expiry);
+                }
+            } catch (emailErr) {
+                console.error('[BillingCycle] Failed to send switch email:', emailErr.message);
+            }
+
+            return res.json({
+                message: `You're currently on the ${currentCycle} plan until ${expiry.toLocaleDateString()}. Your switch to ${billing_cycle} will take effect automatically once your current plan ends.`,
+                pending_billing_cycle: billing_cycle,
+                effective_date: expiry
+            });
+        }
+
+        // No active plan — apply immediately
         const fee = billing_cycle === 'yearly' ? 25000 : 3000;
         const expiryDate = new Date();
         expiryDate.setDate(expiryDate.getDate() + (billing_cycle === 'yearly' ? 365 : 30));
 
         await db.query(
-            `UPDATE tenants
-             SET billing_cycle      = $1,
-                 monthly_fee        = $2,
-                 license_expires_at = $3
-             WHERE tenant_id = $4`,
+            `UPDATE tenants SET billing_cycle = $1, monthly_fee = $2, license_expires_at = $3, pending_billing_cycle = NULL WHERE tenant_id = $4`,
             [billing_cycle, fee, expiryDate, tenantId]
         );
 

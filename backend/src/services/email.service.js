@@ -220,3 +220,144 @@ exports.sendTrialGrantedEmail = async (email, name, entityType) => {
 
     await sendEmail(email, subject, html, text, 'TRIAL_GRANTED');
 };
+
+// ─── Plan Switch Confirmation ─────────────────────────────────────────────────
+
+exports.sendPlanSwitchRequestedEmail = async (email, name, currentCycle, newCycle, effectiveDate) => {
+    const billingUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/dashboard/billing`;
+    const effectiveDateStr = new Date(effectiveDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const subject = `Your plan switch to ${newCycle} billing has been scheduled`;
+
+    const html = `
+        <h2>Plan Switch Scheduled</h2>
+        <p>Hi ${name},</p>
+        <p>We've received your request to switch from <strong>${currentCycle}</strong> billing to <strong>${newCycle}</strong> billing.</p>
+        <p>This switch will take effect automatically on <strong>${effectiveDateStr}</strong> when your current plan ends.</p>
+        <p>If you change your mind before then, you can cancel this switch from your <a href="${billingUrl}">billing page</a>.</p>
+        <hr />
+        <p style="font-size:12px;color:#666;">
+            <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe">Unsubscribe</a> from billing notifications.
+        </p>
+    `;
+
+    const text = `Plan Switch Scheduled\n\nHi ${name},\nYour switch from ${currentCycle} to ${newCycle} billing is scheduled for ${effectiveDateStr}.\n\nManage this at: ${billingUrl}`;
+
+    await sendEmail(email, subject, html, text, 'PLAN_SWITCH_REQUESTED');
+};
+
+exports.sendPlanSwitchAppliedEmail = async (email, name, newCycle, newExpiry, amount) => {
+    const billingUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/dashboard/billing`;
+    const expiryStr = new Date(newExpiry).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const subject = `Your plan has switched to ${newCycle} billing`;
+
+    const html = `
+        <h2>Plan Switch Complete</h2>
+        <p>Hi ${name},</p>
+        <p>Your StockSync plan has switched to <strong>${newCycle}</strong> billing as requested.</p>
+        <ul>
+            <li><strong>New billing cycle:</strong> ${newCycle.charAt(0).toUpperCase() + newCycle.slice(1)}</li>
+            <li><strong>Next billing date:</strong> ${expiryStr}</li>
+            ${amount ? `<li><strong>Amount due:</strong> ₦${parseInt(amount).toLocaleString()}</li>` : ''}
+        </ul>
+        <p>
+            <a href="${billingUrl}" style="display:inline-block;padding:12px 24px;background-color:#16a34a;color:white;text-decoration:none;border-radius:6px;font-weight:bold;">
+                View Billing
+            </a>
+        </p>
+    `;
+
+    const text = `Plan Switch Complete\n\nHi ${name},\nYour plan has switched to ${newCycle} billing. Next billing date: ${expiryStr}.\n\nView billing: ${billingUrl}`;
+
+    await sendEmail(email, subject, html, text, 'PLAN_SWITCH_APPLIED');
+};
+
+// ─── Auto-Renewal Emails ──────────────────────────────────────────────────────
+
+exports.sendAutoRenewWarningEmail = async (email, name, renewDate, amount, cardLastFour, cycle) => {
+    const billingUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/dashboard/billing`;
+    const renewDateStr = new Date(renewDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const subject = `Your StockSync plan auto-renews on ${renewDateStr}`;
+
+    const html = `
+        <h2>Upcoming Auto-Renewal</h2>
+        <p>Hi ${name},</p>
+        <p>This is a heads-up that your StockSync <strong>${cycle}</strong> plan will automatically renew in the next few days.</p>
+        <ul>
+            <li><strong>Renewal date:</strong> ${renewDateStr}</li>
+            <li><strong>Amount to be charged:</strong> ₦${parseInt(amount).toLocaleString()}</li>
+            <li><strong>Card:</strong> Ending in ${cardLastFour}</li>
+        </ul>
+        <p>If you'd like to update your card or turn off auto-renewal before this charge, you can do so from your billing page.</p>
+        <p>
+            <a href="${billingUrl}" style="display:inline-block;padding:12px 24px;background-color:#5c3b8a;color:white;text-decoration:none;border-radius:6px;font-weight:bold;">
+                Manage Billing
+            </a>
+        </p>
+        <hr />
+        <p style="font-size:12px;color:#666;">
+            <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe">Unsubscribe</a> from billing notifications.
+        </p>
+    `;
+
+    const text = `Upcoming Auto-Renewal\n\nHi ${name},\nYour ${cycle} plan will auto-renew on ${renewDateStr}.\nAmount: ₦${parseInt(amount).toLocaleString()}\nCard: ending in ${cardLastFour}\n\nManage billing: ${billingUrl}`;
+
+    await sendEmail(email, subject, html, text, 'AUTO_RENEW_WARNING');
+};
+
+exports.sendAutoRenewReceiptEmail = async (email, name, amount, newExpiry, cycle, cardLastFour) => {
+    const billingUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/dashboard/billing`;
+    const expiryStr = new Date(newExpiry).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const subject = `Your StockSync ${cycle} plan has been renewed`;
+
+    const html = `
+        <h2>Auto-Renewal Successful</h2>
+        <p>Hi ${name},</p>
+        <p>Your StockSync <strong>${cycle}</strong> plan has been automatically renewed. Here are your details:</p>
+        <ul>
+            <li><strong>Amount charged:</strong> ₦${parseInt(amount).toLocaleString()}</li>
+            <li><strong>Card used:</strong> Ending in ${cardLastFour}</li>
+            <li><strong>Next renewal date:</strong> ${expiryStr}</li>
+        </ul>
+        <p>
+            <a href="${billingUrl}" style="display:inline-block;padding:12px 24px;background-color:#16a34a;color:white;text-decoration:none;border-radius:6px;font-weight:bold;">
+                View Billing
+            </a>
+        </p>
+    `;
+
+    const text = `Auto-Renewal Successful\n\nHi ${name},\nYour ${cycle} plan was renewed for ₦${parseInt(amount).toLocaleString()} (card ending in ${cardLastFour}).\nNext renewal: ${expiryStr}\n\nView billing: ${billingUrl}`;
+
+    await sendEmail(email, subject, html, text, 'AUTO_RENEW_RECEIPT');
+};
+
+exports.sendAutoRenewFailedEmail = async (email, name, amount, cardLastFour) => {
+    const billingUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/dashboard/billing`;
+    const subject = `Action required: Auto-renewal failed for your StockSync plan`;
+
+    const html = `
+        <h2>Auto-Renewal Failed</h2>
+        <p>Hi ${name},</p>
+        <p>We were unable to automatically renew your StockSync plan.</p>
+        <ul>
+            <li><strong>Amount:</strong> ₦${parseInt(amount).toLocaleString()}</li>
+            <li><strong>Card:</strong> Ending in ${cardLastFour}</li>
+            <li><strong>Reason:</strong> Payment was declined by your bank</li>
+        </ul>
+        <p><strong>Auto-renewal has been turned off</strong> to prevent repeated failed charges. Your access will remain active until your current license expires.</p>
+        <p>Please update your payment method or renew manually to avoid losing access.</p>
+        <p>
+            <a href="${billingUrl}" style="display:inline-block;padding:12px 24px;background-color:#dc2626;color:white;text-decoration:none;border-radius:6px;font-weight:bold;">
+                Update Payment Method
+            </a>
+        </p>
+        <hr />
+        <p style="font-size:12px;color:#666;">
+            <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe">Unsubscribe</a> from billing notifications.
+        </p>
+    `;
+
+    const text = `Auto-Renewal Failed\n\nHi ${name},\nWe couldn't charge ₦${parseInt(amount).toLocaleString()} to your card ending in ${cardLastFour}.\nAuto-renewal has been turned off. Please renew manually.\n\nUpdate Payment: ${billingUrl}`;
+
+    await sendEmail(email, subject, html, text, 'AUTO_RENEW_FAILED');
+};
+

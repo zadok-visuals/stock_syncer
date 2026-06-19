@@ -204,6 +204,22 @@ const SuperAdminBilling = () => {
     return '';
   };
 
+  const AutoRenewBadge = ({ status }) => {
+    if (!status) return null;
+    const isSuccess = status === 'success';
+    return (
+        <span style={{
+            display: 'inline-block', marginTop: '4px', padding: '2px 6px',
+            fontSize: '0.65rem', fontWeight: 'bold', borderRadius: '4px', textTransform: 'uppercase',
+            background: isSuccess ? '#dcfce7' : '#fee2e2',
+            color: isSuccess ? '#166534' : '#991b1b',
+            border: `1px solid ${isSuccess ? '#bbf7d0' : '#fecaca'}`
+        }}>
+            Auto-Renew {isSuccess ? '✓' : 'Failed'}
+        </span>
+    );
+  };
+
   if (loading) return <div style={{ padding: '2rem', textAlign: 'center' }}><span className="spinner"></span> Loading Billing Data...</div>;
 
   return (
@@ -369,6 +385,7 @@ const SuperAdminBilling = () => {
                               Next: {new Date(t.next_billing_date).toLocaleDateString()}{overdue && ' (Overdue)'}
                             </small>
                           )}
+                          <AutoRenewBadge status={t.last_auto_renew_status} />
                         </div>
                       )}
                     </td>
@@ -517,6 +534,7 @@ const SuperAdminBilling = () => {
                               Next: {new Date(v.next_billing_date).toLocaleDateString()}{overdue && ' (Overdue)'}
                             </small>
                           )}
+                          <AutoRenewBadge status={v.last_auto_renew_status} />
                         </div>
                       )}
                     </td>

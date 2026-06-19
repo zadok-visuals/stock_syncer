@@ -32,6 +32,7 @@ exports.getBillingSummary = async (req, res) => {
                 t.created_at,
                 t.billing_cycle,
                 t.license_expires_at,
+                t.last_auto_renew_status,
                 u.email as admin_email
             FROM tenants t
             LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.role = 'SUPERMARKET_ADMIN'
@@ -55,6 +56,7 @@ exports.getBillingSummary = async (req, res) => {
                 v.tier_override_note,
                 v.billing_cycle,
                 v.license_expires_at,
+                v.last_auto_renew_status,
                 COUNT(vt.tenant_id) as connected_supermarkets,
                 ARRAY_AGG(t.name) as connected_supermarket_names,
                 (

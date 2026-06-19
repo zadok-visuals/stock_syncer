@@ -145,7 +145,50 @@ exports.updateBillingCycle = async (req, res) => {
             return res.status(400).json({ error: 'billing_cycle must be "monthly" or "yearly"' });
         }
 
-        // Update cycle first so DB function picks it up
+        // Fetch current state
+        const result = await db.query(
+            'SELECT billing_cycle, status, license_expires_at, pending_billing_cycle, email, company_name FROM vendors WHERE vendor_id = $1',
+            [vendorId]
+        );
+        const vendor = result.rows[0];
+        if (!vendor) return res.status(404).json({ error: 'Vendor not found' });
+
+        const currentCycle = vendor.billing_cycle || 'monthly';
+        const expiry = vendor.license_expires_at ? new Date(vendor.license_expires_at) : null;
+        const daysRemaining = expiry ? Math.floor((expiry - new Date()) / (1000 * 60 * 60 * 24)) : -1;
+        const isActivePlan = vendor.status === 'active' && daysRemaining > 0;
+
+        // Cancelling a pending switch
+        if (billing_cycle === currentCycle && vendor.pending_billing_cycle) {
+            await db.query('UPDATE vendors SET pending_billing_cycle = NULL WHERE vendor_id = $1', [vendorId]);
+            return res.json({ message: `Plan switch cancelled. You'll remain on ${currentCycle} billing.`, pending_cancelled: true });
+        }
+
+        if (billing_cycle === currentCycle) {
+            return res.json({ message: 'Already on this billing cycle.' });
+        }
+
+        // Active plan — defer the switch
+        if (isActivePlan) {
+            await db.query('UPDATE vendors SET pending_billing_cycle = $1 WHERE vendor_id = $2', [billing_cycle, vendorId]);
+
+            try {
+                if (vendor.email) {
+                    const { sendPlanSwitchRequestedEmail } = require('../services/email.service');
+                    await sendPlanSwitchRequestedEmail(vendor.email, vendor.company_name, currentCycle, billing_cycle, expiry);
+                }
+            } catch (emailErr) {
+                console.error('[VendorBillingCycle] Failed to send switch email:', emailErr.message);
+            }
+
+            return res.json({
+                message: `You're currently on the ${currentCycle} plan until ${expiry.toLocaleDateString()}. Your switch to ${billing_cycle} will take effect automatically once your current plan ends.`,
+                pending_billing_cycle: billing_cycle,
+                effective_date: expiry
+            });
+        }
+
+        // No active plan — apply immediately
         await db.query('UPDATE vendors SET billing_cycle = $1 WHERE vendor_id = $2', [billing_cycle, vendorId]);
 
         const expiryDate = new Date();
@@ -155,7 +198,8 @@ exports.updateBillingCycle = async (req, res) => {
             UPDATE vendors
             SET monthly_fee        = fn_calculate_vendor_fee(vendor_id),
                 monthly_fee_auto   = fn_calculate_vendor_fee(vendor_id),
-                license_expires_at = $1
+                license_expires_at = $1,
+                pending_billing_cycle = NULL
             WHERE vendor_id = $2
         `, [expiryDate, vendorId]);
 
@@ -163,9 +207,8 @@ exports.updateBillingCycle = async (req, res) => {
             'SELECT billing_cycle, monthly_fee, license_expires_at FROM vendors WHERE vendor_id = $1',
             [vendorId]
         );
-        const row = updated.rows[0];
 
-        res.json({ message: 'Billing cycle updated', ...row });
+        res.json({ message: 'Billing cycle updated', ...updated.rows[0] });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to update billing cycle' });

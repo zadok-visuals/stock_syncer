@@ -10,5 +10,7 @@ router.post('/webhook', paymentController.webhook);
 router.use(verifyToken);
 router.post('/initiate', paymentController.initiatePayment);
 router.post('/verify', paymentController.verifyPayment);
+router.post('/auto-renew', paymentController.toggleAutoRenew);
+router.post('/remove-card', paymentController.removeSavedCard);
 
 module.exports = router;
