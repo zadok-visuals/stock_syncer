@@ -91,10 +91,10 @@ const licenseExpiryCheck = async () => {
             const daysRemaining = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
             if (isTrial) {
-                // Trial specific logic
-                if (daysRemaining < 0 && !row.last_payment_date && row.subscription_status !== 'suspended') {
-                    await db.query("UPDATE tenants SET subscription_status = 'suspended' WHERE tenant_id = $1", [row.tenant_id]);
-                    console.log(`[Cron] Trial ended, suspended tenant: ${row.name}`);
+                // Trial specific logic: set to read_only (not suspended) when trial expires without payment
+                if (daysRemaining < 0 && !row.last_payment_date && row.subscription_status !== 'read_only' && row.subscription_status !== 'suspended') {
+                    await db.query("UPDATE tenants SET subscription_status = 'read_only' WHERE tenant_id = $1", [row.tenant_id]);
+                    console.log(`[Cron] Trial ended, set read_only tenant: ${row.name}`);
                     const emailType = 'TRIAL_ENDED';
                     if (!(await alreadySentRecently(row.email, emailType))) {
                         await sendLicenseReminderEmail(row.email, row.admin_name || row.name, 'supermarket', daysRemaining, row.trial_ends_at, true);
@@ -106,10 +106,10 @@ const licenseExpiryCheck = async () => {
                     }
                 }
             } else {
-                // Standard License logic
-                if (daysRemaining < -7 && row.subscription_status !== 'suspended') {
-                    await db.query("UPDATE tenants SET subscription_status = 'suspended' WHERE tenant_id = $1", [row.tenant_id]);
-                    console.log(`[Cron] Suspended tenant: ${row.name}`);
+                // Standard License logic: set to read_only after 7-day grace period (not suspended — that's reserved for manual bans)
+                if (daysRemaining < -7 && row.subscription_status !== 'read_only' && row.subscription_status !== 'suspended') {
+                    await db.query("UPDATE tenants SET subscription_status = 'read_only' WHERE tenant_id = $1", [row.tenant_id]);
+                    console.log(`[Cron] License overdue >7 days, set read_only tenant: ${row.name}`);
                 }
 
                 const shouldSend = REMINDER_DAYS.has(daysRemaining) || (daysRemaining < 0 && Math.abs(daysRemaining) % 3 === 0);

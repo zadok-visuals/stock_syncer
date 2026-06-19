@@ -17,11 +17,20 @@ const requireActiveSubscription = async (req, res, next) => {
             if (tenantCheck.rows.length === 0) {
                 return res.status(404).json({ error: 'Tenant not found' });
             }
+
+            const status = tenantCheck.rows[0].subscription_status;
             
-            if (tenantCheck.rows[0].subscription_status === 'suspended') {
+            if (status === 'read_only') {
                 return res.status(403).json({ 
                     error: 'Subscription expired. Please renew to continue.',
                     code: 'SUBSCRIPTION_EXPIRED'
+                });
+            }
+
+            if (status === 'suspended') {
+                return res.status(403).json({ 
+                    error: 'Your account has been suspended. Please contact support.',
+                    code: 'ACCOUNT_SUSPENDED'
                 });
             }
         } 
@@ -38,11 +47,20 @@ const requireActiveSubscription = async (req, res, next) => {
             if (vendorCheck.rows.length === 0) {
                 return res.status(404).json({ error: 'Vendor not found' });
             }
+
+            const status = vendorCheck.rows[0].status;
             
-            if (vendorCheck.rows[0].status === 'read_only') {
+            if (status === 'read_only') {
                 return res.status(403).json({ 
                     error: 'License expired. Please renew to continue.',
                     code: 'LICENSE_EXPIRED'
+                });
+            }
+
+            if (status === 'suspended') {
+                return res.status(403).json({ 
+                    error: 'Your account has been suspended. Please contact support.',
+                    code: 'ACCOUNT_SUSPENDED'
                 });
             }
         }

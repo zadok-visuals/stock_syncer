@@ -196,6 +196,14 @@ const SuperAdminBilling = () => {
     </span>
   );
 
+  const getStatusBadgeClass = (status) => {
+    if (status === 'active') return 'status-ok';
+    if (status === 'trial') return 'status-pending';
+    if (status === 'read_only') return 'status-low'; // orange/amber
+    if (status === 'suspended') return 'status-critical'; // red
+    return '';
+  };
+
   if (loading) return <div style={{ padding: '2rem', textAlign: 'center' }}><span className="spinner"></span> Loading Billing Data...</div>;
 
   return (
@@ -305,13 +313,14 @@ const SuperAdminBilling = () => {
                           <select autoFocus value={editValue} onChange={e => setEditValue(e.target.value)} onKeyDown={handleKeyDown} style={{ border: 'none', outline: 'none' }}>
                             <option value="active">Active</option>
                             <option value="trial">Trial</option>
+                            <option value="read_only">Read Only</option>
                             <option value="suspended">Suspended</option>
                           </select>
                         ))
                       ) : (
-                        <div onClick={() => handleEditClick('tenant', t.tenant_id, 'status', isTrial ? 'trial' : t.subscription_status)} style={{ cursor: 'pointer' }}>
-                          <span className={`status-badge ${t.subscription_status === 'active' && !isTrial ? 'status-ok' : (isTrial ? 'status-pending' : 'status-critical')}`}>
-                            {isTrial ? 'Trial' : t.subscription_status}
+                        <div onClick={() => handleEditClick('tenant', t.tenant_id, 'status', t.subscription_status)} style={{ cursor: 'pointer' }}>
+                          <span className={`status-badge ${getStatusBadgeClass(t.subscription_status)}`}>
+                            {t.subscription_status.replace('_', ' ')}
                           </span>
                         </div>
                       )}
@@ -376,12 +385,23 @@ const SuperAdminBilling = () => {
                     </td>
 
                     <td data-label="Actions" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <button className="btn" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => handleMarkPaid('tenant', t.tenant_id)}>
-                        <DollarSign size={14} style={{ marginRight: '4px' }} /> Mark Paid
-                      </button>
-                      <button className="btn btn-outline" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => applyTrial('tenant', t.tenant_id)}>
-                        <Gift size={14} />
-                      </button>
+                      {t.subscription_status === 'suspended' ? (
+                        <button className="btn" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem', background: '#10b981', color: 'white' }} onClick={() => handleEditClick('tenant', t.tenant_id, 'status', 'active', 'Reactivate') || setEditValue('active') || saveInlineEdit()}>
+                           Reactivate
+                        </button>
+                      ) : (
+                        <>
+                          <button className="btn" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => handleMarkPaid('tenant', t.tenant_id)}>
+                            <DollarSign size={14} style={{ marginRight: '4px' }} /> Mark Paid
+                          </button>
+                          <button className="btn btn-outline" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => applyTrial('tenant', t.tenant_id)}>
+                            <Gift size={14} />
+                          </button>
+                          <button className="btn btn-outline" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem', color: '#dc2626', borderColor: '#fca5a5' }} onClick={() => handleEditClick('tenant', t.tenant_id, 'status', 'suspended') || setEditValue('suspended') || saveInlineEdit()}>
+                            Suspend
+                          </button>
+                        </>
+                      )}
                     </td>
                   </tr>
                 );
@@ -513,24 +533,22 @@ const SuperAdminBilling = () => {
                     </td>
 
                     <td data-label="Actions" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <button className="btn" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => handleMarkPaid('vendor', v.vendor_id)}>
-                        <DollarSign size={14} style={{ marginRight: '4px' }} /> Mark Paid
-                      </button>
-                      <button className="btn btn-outline" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => applyTrial('vendor', v.vendor_id)}>
-                        <Gift size={14} />
-                      </button>
-                      {editingField.type === 'vendor' && editingField.id === v.vendor_id && editingField.field === 'status' ? (
-                        renderInlineEdit('vendor', v.vendor_id, 'status', (
-                          <select autoFocus value={editValue} onChange={e => setEditValue(e.target.value)} onKeyDown={handleKeyDown} style={{ border: 'none', outline: 'none' }}>
-                            <option value="active">Active</option>
-                            <option value="suspended">Suspended</option>
-                            <option value="read_only">Read Only</option>
-                          </select>
-                        ))
-                      ) : (
-                        <button className="btn btn-outline" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => handleEditClick('vendor', v.vendor_id, 'status', v.status)}>
-                          {v.status === 'active' ? <Pause size={14} /> : <Play size={14} />} {v.status}
+                      {v.status === 'suspended' ? (
+                        <button className="btn" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem', background: '#10b981', color: 'white' }} onClick={() => handleEditClick('vendor', v.vendor_id, 'status', 'active', 'Reactivate') || setEditValue('active') || saveInlineEdit()}>
+                           Reactivate
                         </button>
+                      ) : (
+                        <>
+                          <button className="btn" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => handleMarkPaid('vendor', v.vendor_id)}>
+                            <DollarSign size={14} style={{ marginRight: '4px' }} /> Mark Paid
+                          </button>
+                          <button className="btn btn-outline" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }} onClick={() => applyTrial('vendor', v.vendor_id)}>
+                            <Gift size={14} />
+                          </button>
+                          <button className="btn btn-outline" style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem', color: '#dc2626', borderColor: '#fca5a5' }} onClick={() => handleEditClick('vendor', v.vendor_id, 'status', 'suspended') || setEditValue('suspended') || saveInlineEdit()}>
+                            Suspend
+                          </button>
+                        </>
                       )}
                     </td>
                   </tr>

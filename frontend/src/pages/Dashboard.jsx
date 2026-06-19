@@ -310,11 +310,19 @@ const Dashboard = () => {
                     
                     {(() => {
                         const isRestrictedRoute = !location.pathname.includes('/billing') && !location.pathname.includes('/settings');
-                        const isTenantSuspended = (user.role === 'SUPERMARKET_ADMIN' || user.role === 'SUPERMARKET_STAFF') && user.tenant_subscription_status === 'suspended';
-                        const isVendorReadOnly = user.role === 'VENDOR' && user.vendor_subscription_status === 'read_only';
-                        
-                        if (isRestrictedRoute && (isTenantSuspended || isVendorReadOnly)) {
-                            return <LockedScreen />;
+                        const tenantStatus = user.tenant_subscription_status;
+                        const vendorStatus = user.vendor_subscription_status;
+
+                        const isTenantExpired = (user.role === 'SUPERMARKET_ADMIN' || user.role === 'SUPERMARKET_STAFF') && tenantStatus === 'read_only';
+                        const isTenantSuspended = (user.role === 'SUPERMARKET_ADMIN' || user.role === 'SUPERMARKET_STAFF') && tenantStatus === 'suspended';
+                        const isVendorExpired = user.role === 'VENDOR' && vendorStatus === 'read_only';
+                        const isVendorSuspended = user.role === 'VENDOR' && vendorStatus === 'suspended';
+
+                        if (isRestrictedRoute && (isTenantSuspended || isVendorSuspended)) {
+                            return <LockedScreen reason="suspended" />;
+                        }
+                        if (isRestrictedRoute && (isTenantExpired || isVendorExpired)) {
+                            return <LockedScreen reason="expired" />;
                         }
                         return <Outlet />;
                     })()}
