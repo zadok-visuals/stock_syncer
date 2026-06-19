@@ -286,10 +286,10 @@ exports.bulkUpload = async (req, res) => {
                         const existingProdId = existingProduct.product_id;
                         
                         // Check if any product fields differ; only overwrite with non-empty CSV values
-                        const newSku = rowSku || existingProduct.sku;
-                        const newCategory = row.category?.trim() || existingProduct.category;
-                        const newUnit = row.unit?.trim() || existingProduct.unit;
-                        const newThreshold = threshold !== undefined ? threshold : existingProduct.threshold;
+                        const newSku = rowSku || existingProduct.sku || null;
+                        const newCategory = row.category?.trim() || existingProduct.category || null;
+                        const newUnit = row.unit?.trim() || existingProduct.unit || null;
+                        const newThreshold = threshold !== undefined ? threshold : (existingProduct.threshold || 10);
                         const newName = productName;
                         
                         let isUpdated = false;
@@ -438,9 +438,12 @@ exports.bulkUpload = async (req, res) => {
                     
                     // Add product
                     const defaultThreshold = threshold !== undefined ? threshold : 10;
+                    const cat = row.category?.trim() || null;
+                    const unit = row.unit?.trim() || null;
+                    
                     const pRes = await db.query(
                         'INSERT INTO products (tenant_id, vendor_id, name, sku, category, unit, threshold) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING product_id',
-                        [tenantId, vendorId, productName, row.sku, row.category, row.unit, defaultThreshold]
+                        [tenantId, vendorId, productName, rowSku, cat, unit, defaultThreshold]
                     );
 
                     if (vendorId) {
