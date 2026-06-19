@@ -18,5 +18,6 @@ router.post('/', checkRole(['SUPERMARKET_ADMIN']), productController.addProduct)
 router.put('/:productId', checkRole(['SUPERMARKET_ADMIN']), productController.editProduct);
 router.put('/:productId/vendors', checkRole(['SUPERMARKET_ADMIN']), productController.updateVendors);
 router.post('/bulk-upload', checkRole(['SUPERMARKET_ADMIN']), upload.single('file'), productController.bulkUpload);
+router.post('/bulk-resolve-stock', checkRole(['SUPERMARKET_ADMIN']), productController.bulkResolveStock);
 
 module.exports = router;

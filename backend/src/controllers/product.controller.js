@@ -233,8 +233,11 @@ exports.bulkUpload = async (req, res) => {
                 await db.query('BEGIN');
                 
                 let processedRows = 0;
-                let successCount = 0;
+                let newCount = 0;
+                let updatedCount = 0;
+                let unchangedCount = 0;
                 let skippedRows = [];
+                let discrepancies = [];
                 let newVendors = [];
                 let existingVendors = [];
                 let affectedVendorIds = new Set();
@@ -245,6 +248,7 @@ exports.bulkUpload = async (req, res) => {
                     
                     const productName = row.name ? row.name.trim() : null;
                     const vendorName = row.vendor_name ? row.vendor_name.trim() : null;
+                    const rowSku = row.sku ? row.sku.trim() : null;
                     let threshold = parseInt(row.threshold, 10);
                     
                     if (!productName) {
@@ -253,48 +257,91 @@ exports.bulkUpload = async (req, res) => {
                     }
                     
                     if (isNaN(threshold)) {
-                        threshold = 10;
-                        // Don't skip, just report it defaulted
-                        skippedRows.push(`Row ${i+1}: Threshold missing or invalid — defaulted to 10`);
+                        threshold = undefined; // So we don't overwrite with NaN
                     }
 
-                    // Duplicate check
-                    const dupCheck = await db.query(
-                        'SELECT product_id, vendor_id FROM products WHERE tenant_id = $1 AND LOWER(name) = LOWER($2)',
-                        [tenantId, productName]
-                    );
-                    if (dupCheck.rows.length > 0) {
-                        const existingProdId = dupCheck.rows[0].product_id;
-                        affectedVendorIds.add(dupCheck.rows[0].vendor_id);
-                        
-                        // Update existing product details (only if provided)
-                        await db.query(
-                            `UPDATE products SET 
-                                sku = COALESCE(NULLIF($1, ''), sku), 
-                                category = COALESCE(NULLIF($2, ''), category), 
-                                unit = COALESCE(NULLIF($3, ''), unit), 
-                                threshold = COALESCE(NULLIF($4, 0), threshold)
-                             WHERE product_id = $5 AND tenant_id = $6`,
-                            [row.sku?.trim(), row.category?.trim(), row.unit?.trim(), isNaN(threshold) ? 0 : threshold, existingProdId, tenantId]
+                    // Duplicate check (1. by SKU, 2. by Name)
+                    let existingProduct = null;
+                    if (rowSku) {
+                        const skuCheck = await db.query(
+                            'SELECT product_id, name, sku, category, unit, threshold FROM products WHERE tenant_id = $1 AND LOWER(sku) = LOWER($2) AND active = TRUE',
+                            [tenantId, rowSku]
                         );
+                        if (skuCheck.rows.length > 0) {
+                            existingProduct = skuCheck.rows[0];
+                        }
+                    }
+                    
+                    if (!existingProduct) {
+                        const nameCheck = await db.query(
+                            'SELECT product_id, name, sku, category, unit, threshold FROM products WHERE tenant_id = $1 AND LOWER(name) = LOWER($2) AND active = TRUE',
+                            [tenantId, productName]
+                        );
+                        if (nameCheck.rows.length > 0) {
+                            existingProduct = nameCheck.rows[0];
+                        }
+                    }
 
-                        // If quantity is provided, update stock
+                    if (existingProduct) {
+                        const existingProdId = existingProduct.product_id;
+                        
+                        // Check if any fields differ
+                        const newSku = rowSku || existingProduct.sku;
+                        const newCategory = row.category?.trim() || existingProduct.category;
+                        const newUnit = row.unit?.trim() || existingProduct.unit;
+                        const newThreshold = threshold !== undefined ? threshold : existingProduct.threshold;
+                        const newName = productName;
+                        
+                        let isUpdated = false;
+                        if (newName !== existingProduct.name ||
+                            newSku !== existingProduct.sku ||
+                            newCategory !== existingProduct.category ||
+                            newUnit !== existingProduct.unit ||
+                            newThreshold !== existingProduct.threshold) {
+                            
+                            // Do not modify product_vendors here. Vendor assignments 
+                            // are only changed via the Product Matching screen or 
+                            // Products Management page, never automatically during 
+                            // CSV re-import.
+                            await db.query(
+                                `UPDATE products SET 
+                                    name = $1, sku = $2, category = $3, unit = $4, threshold = $5
+                                 WHERE product_id = $6 AND tenant_id = $7`,
+                                [newName, newSku, newCategory, newUnit, newThreshold, existingProdId, tenantId]
+                            );
+                            isUpdated = true;
+                        }
+
+                        // Check stock discrepancy
                         if (row.quantity !== undefined && row.quantity.trim() !== '') {
-                            const qty = parseInt(row.quantity, 10);
-                            if (!isNaN(qty) && qty >= 0) {
-                                await db.query(
-                                    'UPDATE stock_levels SET quantity = $1, updated_by = $2, updated_at = CURRENT_TIMESTAMP WHERE product_id = $3 AND tenant_id = $4',
-                                    [qty, req.user.id, existingProdId, tenantId]
+                            const uploadedQty = parseInt(row.quantity, 10);
+                            if (!isNaN(uploadedQty) && uploadedQty >= 0) {
+                                const stockCheck = await db.query(
+                                    'SELECT quantity FROM stock_levels WHERE product_id = $1 AND tenant_id = $2',
+                                    [existingProdId, tenantId]
                                 );
+                                const dbQty = stockCheck.rows.length > 0 ? parseInt(stockCheck.rows[0].quantity, 10) : 0;
+                                
+                                if (dbQty !== uploadedQty) {
+                                    discrepancies.push({
+                                        product_id: existingProdId,
+                                        product_name: newName,
+                                        db_stock: dbQty,
+                                        uploaded_stock: uploadedQty
+                                    });
+                                }
                             }
                         }
                         
-                        skippedRows.push(`Row ${i+1}: Product ${productName} already exists — updated existing data`);
-                        successCount++;
+                        if (isUpdated) {
+                            updatedCount++;
+                        } else {
+                            unchangedCount++;
+                        }
                         continue;
                     }
                     
-                    // Vendor check
+                    // Vendor check (Only for new products)
                     let vendorId = null;
                     if (vendorName) {
                         const vendorCheck = await db.query(
@@ -334,9 +381,10 @@ exports.bulkUpload = async (req, res) => {
                     }
                     
                     // Add product
+                    const defaultThreshold = threshold !== undefined ? threshold : 10;
                     const pRes = await db.query(
                         'INSERT INTO products (tenant_id, vendor_id, name, sku, category, unit, threshold) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING product_id',
-                        [tenantId, vendorId, productName, row.sku, row.category, row.unit, threshold]
+                        [tenantId, vendorId, productName, row.sku, row.category, row.unit, defaultThreshold]
                     );
 
                     if (vendorId) {
@@ -358,8 +406,8 @@ exports.bulkUpload = async (req, res) => {
                         [pRes.rows[0].product_id, tenantId, initialQty, req.user.id]
                     );
                     
-                    affectedVendorIds.add(vendorId);
-                    successCount++;
+                    if (vendorId) affectedVendorIds.add(vendorId);
+                    newCount++;
                 }
                 
                 await db.query('COMMIT');
@@ -372,8 +420,11 @@ exports.bulkUpload = async (req, res) => {
                     message: `Successfully processed ${processedRows} rows`,
                     summary: {
                         processedRows,
-                        successCount,
+                        newCount,
+                        updatedCount,
+                        unchangedCount,
                         skippedRows,
+                        discrepancies,
                         newVendors,
                         existingVendors
                     }
@@ -388,5 +439,93 @@ exports.bulkUpload = async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Internal server error' });
+    }
+};
+
+exports.bulkResolveStock = async (req, res) => {
+    try {
+        const { tenantId, id: userId } = req.user;
+        const { updates } = req.body; // Array of { product_id, quantity }
+
+        if (!Array.isArray(updates)) {
+            return res.status(400).json({ error: 'updates must be an array' });
+        }
+
+        await db.query('BEGIN');
+
+        for (const update of updates) {
+            const qty = parseInt(update.quantity, 10);
+            const productId = update.product_id;
+
+            if (isNaN(qty) || qty < 0) continue;
+
+            // 1. Update stock level
+            await db.query(
+                'UPDATE stock_levels SET quantity = $1, updated_by = $2, updated_at = CURRENT_TIMESTAMP WHERE product_id = $3 AND tenant_id = $4',
+                [qty, userId, productId, tenantId]
+            );
+
+            // 2. Fetch product and vendor info to check threshold
+            const prodRes = await db.query(`
+                SELECT p.threshold, p.name as product_name, t.name as supermarket_name
+                FROM products p
+                JOIN tenants t ON p.tenant_id = t.tenant_id
+                WHERE p.product_id = $1 AND p.tenant_id = $2
+            `, [productId, tenantId]);
+
+            if (prodRes.rows.length > 0) {
+                const prod = prodRes.rows[0];
+                
+                // Check if alert condition met
+                if (qty <= prod.threshold) {
+                    // 3. Duplicate Suppression Check (last 24 hours unless it dropped to 0)
+                    const dupCheck = await db.query(`
+                        SELECT alert_id
+                        FROM alerts 
+                        WHERE product_id = $1 AND triggered_at > NOW() - INTERVAL '24 hours'
+                        ORDER BY triggered_at DESC LIMIT 1
+                    `, [productId]);
+
+                    let shouldAlert = true;
+                    if (dupCheck.rows.length > 0) {
+                        // Only re-alert if stock worsened to 0
+                        if (qty > 0) {
+                            shouldAlert = false;
+                        }
+                    }
+
+                    if (shouldAlert) {
+                        const vendorsRes = await db.query(`
+                            SELECT v.vendor_id, v.email as vendor_email
+                            FROM product_vendors pv
+                            JOIN vendors v ON pv.vendor_id = v.vendor_id
+                            WHERE pv.product_id = $1
+                        `, [productId]);
+
+                        for (const vendor of vendorsRes.rows) {
+                            await db.query(
+                                'INSERT INTO alerts (product_id, tenant_id, vendor_id, status) VALUES ($1, $2, $3, $4)',
+                                [productId, tenantId, vendor.vendor_id, 'pending']
+                            );
+                            
+                            // Queue Email Job
+                            await queueAlertEmail(vendor.vendor_email, {
+                                product_name: prod.product_name,
+                                supermarket_name: prod.supermarket_name,
+                                quantity: qty,
+                                threshold: prod.threshold
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        await db.query('COMMIT');
+        res.json({ message: 'Stock updated successfully' });
+    } catch (err) {
+        await db.query('ROLLBACK');
+        console.error(err);
+        res.status(500).json({ error: 'Failed to update stock' });
     }
 };

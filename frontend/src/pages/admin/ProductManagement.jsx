@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { getProducts, addProduct, editProduct, bulkUploadCSV, getVendors, bulkInviteVendors } from '../../utils/api';
+import { getProducts, addProduct, editProduct, bulkUploadCSV, getVendors, bulkInviteVendors, bulkResolveStock } from '../../utils/api';
 import { Upload, Plus, Download, RefreshCw, Filter, Edit2 } from 'lucide-react';
 import CsvMappingModal from '../../components/CsvMappingModal';
 
@@ -96,12 +96,16 @@ const ProductManagement = () => {
     setUploadingFile(null);
     setUploading(true);
     try {
-      await bulkUploadCSV(mappedFile);
-      navigate('/dashboard/product-matching');
+      const res = await bulkUploadCSV(mappedFile);
+      setImportSummary(res.summary);
+      if (res.summary.newVendors?.length > 0) {
+        setNewVendors(res.summary.newVendors.map(v => ({ ...v, email: '', contact_name: '', phone: '', selected: true })));
+      }
     } catch (err) {
       alert(err.message);
     } finally {
       setUploading(false);
+      fetchInitialData();
     }
   };
 
@@ -155,6 +159,40 @@ const ProductManagement = () => {
     if (status === 'Low') return 'status-low';
     if (status === 'Critical') return 'status-critical';
     return 'status-outofstock';
+  };
+
+  const [resolvingStock, setResolvingStock] = useState(false);
+
+  const handleResolveStock = async () => {
+    if (!importSummary?.discrepancies?.length) return;
+    setResolvingStock(true);
+    try {
+      const updates = importSummary.discrepancies.map(d => ({
+        product_id: d.product_id,
+        quantity: d.uploaded_stock
+      }));
+      await bulkResolveStock(updates);
+      alert('Stock levels updated successfully!');
+      setImportSummary({ ...importSummary, discrepancies: [] });
+      fetchInitialData();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setResolvingStock(false);
+    }
+  };
+
+  const handleCloseSummary = () => {
+    if (importSummary?.discrepancies?.length > 0) {
+      // Ignore discrepancies
+      setImportSummary({ ...importSummary, discrepancies: [] });
+    } else {
+      setImportSummary(null);
+      setNewVendors([]);
+      if (importSummary?.newCount > 0) {
+        navigate('/dashboard/product-matching');
+      }
+    }
   };
 
   return (
@@ -345,26 +383,68 @@ const ProductManagement = () => {
             </div>
             
             <div style={{ marginBottom: '1.5rem', backgroundColor: '#f9fafb', padding: '1rem', borderRadius: '8px' }}>
-               <p><strong>Total rows processed:</strong> {importSummary.processedRows}</p>
-               <p><strong>Products successfully imported:</strong> {importSummary.successCount}</p>
+               <p style={{ marginBottom: '0.5rem' }}><strong>Total rows processed:</strong> {importSummary.processedRows}</p>
+               <p style={{ marginBottom: '0.25rem', color: '#10b981' }}><strong>{importSummary.newCount}</strong> new products created</p>
+               <p style={{ marginBottom: '0.25rem', color: '#3b82f6' }}><strong>{importSummary.updatedCount}</strong> existing products updated</p>
+               <p style={{ marginBottom: '0.25rem', color: '#6b7280' }}><strong>{importSummary.unchangedCount}</strong> products unchanged</p>
+               {importSummary.discrepancies?.length > 0 && (
+                 <p style={{ marginBottom: '0.25rem', color: '#f59e0b' }}><strong>{importSummary.discrepancies.length}</strong> stock discrepancies found</p>
+               )}
                
-               {importSummary.skippedRows.length > 0 && (
+               {importSummary.skippedRows?.length > 0 && (
                  <div style={{ marginTop: '1rem' }}>
-                   <strong>Products skipped / Errors:</strong>
+                   <strong>{importSummary.skippedRows.length} rows skipped due to errors:</strong>
                    <ul style={{ color: '#ef4444', marginTop: '0.5rem', maxHeight: '150px', overflowY: 'auto', fontSize: '0.9rem' }}>
                      {importSummary.skippedRows.map((err, i) => <li key={i}>{err}</li>)}
                    </ul>
                  </div>
                )}
 
-               {importSummary.existingVendors.length > 0 && (
+               {importSummary.existingVendors?.length > 0 && (
                  <div style={{ marginTop: '1rem' }}>
                    <strong>Existing Vendors Matched:</strong> {importSummary.existingVendors.join(', ')}
                  </div>
                )}
             </div>
 
-            {newVendors.length > 0 && (
+            {importSummary.discrepancies?.length > 0 && (
+              <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: '1.5rem', marginBottom: '1.5rem' }}>
+                <h3 style={{ marginBottom: '1rem', color: '#b45309' }}>Stock Discrepancies Found</h3>
+                <p style={{ marginBottom: '1rem', color: '#6b7280', fontSize: '0.9rem' }}>
+                  The uploaded file contains different stock quantities than what is currently in the system.
+                </p>
+                <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid #e5e7eb', borderRadius: '8px', marginBottom: '1rem' }}>
+                  <table style={{ width: '100%', fontSize: '0.85rem' }}>
+                    <thead style={{ background: '#f9fafb' }}>
+                      <tr>
+                        <th style={{ padding: '8px 12px', textAlign: 'left' }}>Product</th>
+                        <th style={{ padding: '8px 12px', textAlign: 'right' }}>Current Stock</th>
+                        <th style={{ padding: '8px 12px', textAlign: 'right' }}>Uploaded Stock</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {importSummary.discrepancies.map((d, i) => (
+                        <tr key={i} style={{ borderTop: '1px solid #e5e7eb' }}>
+                          <td style={{ padding: '8px 12px' }}>{d.product_name}</td>
+                          <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 'bold' }}>{d.db_stock}</td>
+                          <td style={{ padding: '8px 12px', textAlign: 'right', color: '#3b82f6', fontWeight: 'bold' }}>{d.uploaded_stock}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
+                  <button className="btn btn-outline" onClick={handleCloseSummary} disabled={resolvingStock}>
+                    Keep all existing stock levels
+                  </button>
+                  <button className="btn" onClick={handleResolveStock} disabled={resolvingStock}>
+                    {resolvingStock ? 'Updating...' : 'Update all to match uploaded file'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {(!importSummary.discrepancies || importSummary.discrepancies.length === 0) && newVendors.length > 0 && (
               <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: '1.5rem' }}>
                 <h3 style={{ marginBottom: '1rem' }}>New Vendors Detected — Send Invitations</h3>
                 <p style={{ marginBottom: '1rem', color: '#6b7280', fontSize: '0.9rem' }}>
@@ -405,21 +485,23 @@ const ProductManagement = () => {
               </div>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '1.5rem', borderTop: '1px solid #e5e7eb', paddingTop: '1rem' }}>
-              <button className="btn btn-outline" onClick={() => { setImportSummary(null); setNewVendors([]); }}>
-                {newVendors.length > 0 ? 'Skip for Now' : 'Close'}
-              </button>
-              
-              {newVendors.length > 0 && (
-                <button 
-                  className="btn" 
-                  disabled={!validateEmails() || sendingInvites}
-                  onClick={handleSendInvites}
-                >
-                  {sendingInvites ? 'Sending...' : 'Send Invites to Selected Vendors'}
+            {(!importSummary.discrepancies || importSummary.discrepancies.length === 0) && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '1.5rem', borderTop: '1px solid #e5e7eb', paddingTop: '1rem' }}>
+                <button className="btn btn-outline" onClick={handleCloseSummary}>
+                  {newVendors.length > 0 ? 'Skip for Now' : 'Close'}
                 </button>
-              )}
-            </div>
+                
+                {newVendors.length > 0 && (
+                  <button 
+                    className="btn" 
+                    disabled={!validateEmails() || sendingInvites}
+                    onClick={handleSendInvites}
+                  >
+                    {sendingInvites ? 'Sending...' : 'Send Invites to Selected Vendors'}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -103,6 +103,12 @@ export const bulkUploadCSV = async (file) => {
   return data;
 };
 
+export const bulkResolveStock = (updates) => fetchWithAuth('/products/bulk-resolve-stock', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ updates }),
+});
+
 // Vendors
 export const getVendors = () => fetchWithAuth('/vendors');
 export const addVendor = (vendor) => fetchWithAuth('/vendors', {
