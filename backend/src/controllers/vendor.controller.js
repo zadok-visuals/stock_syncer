@@ -219,8 +219,8 @@ exports.bulkInvite = async (req, res) => {
             if (check.rows.length === 0) continue;
 
             await db.query(
-                "UPDATE vendors SET email = $1, contact_name = $2, phone = $3, status = 'invited' WHERE vendor_id = $4",
-                [v.email, v.contact_name || null, v.phone || null, v.vendor_id]
+                "UPDATE vendors SET email = $1, contact_name = $2, phone = $3, company_name = COALESCE($5, company_name), status = 'invited' WHERE vendor_id = $4",
+                [v.email, v.contact_name || null, v.phone || null, v.vendor_id, v.company_name || null]
             );
             
             await db.query(

@@ -462,7 +462,7 @@ const ProductManagement = () => {
                         <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                           <div>
                             <label style={{ display: 'block', fontSize: '0.8rem', color: '#6b7280', marginBottom: '0.2rem' }}>Company Name</label>
-                            <input type="text" className="form-control" value={v.company_name} readOnly style={{ backgroundColor: '#f3f4f6' }} />
+                            <input type="text" className="form-control" value={v.company_name} onChange={e => handleVendorFieldChange(v.vendor_id, 'company_name', e.target.value)} />
                           </div>
                           <div>
                             <label style={{ display: 'block', fontSize: '0.8rem', color: '#6b7280', marginBottom: '0.2rem' }}>Email Address {v.selected && '*'}</label>

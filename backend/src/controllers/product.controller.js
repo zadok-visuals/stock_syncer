@@ -222,7 +222,7 @@ exports.bulkUpload = async (req, res) => {
         const { tenantId } = req.user;
         const csvData = req.file.buffer.toString('utf8');
         
-        parse(csvData, { columns: true, skip_empty_lines: true }, async (err, records) => {
+        parse(csvData, { columns: (headers) => headers.map(h => h.trim()), skip_empty_lines: true }, async (err, records) => {
             if (err) return res.status(400).json({ error: 'Failed to parse CSV' });
 
             if (records.length === 0) {
@@ -242,23 +242,39 @@ exports.bulkUpload = async (req, res) => {
                 let existingVendors = [];
                 let affectedVendorIds = new Set();
                 
+                let seenSkus = new Map();
+                
                 for (let i = 0; i < records.length; i++) {
-                    const row = records[i];
-                    processedRows++;
-                    
-                    const productName = row.name ? row.name.trim() : null;
-                    const vendorName = row.vendor_name ? row.vendor_name.trim() : null;
-                    const rowSku = row.sku ? row.sku.trim() : null;
-                    let threshold = parseInt(row.threshold, 10);
-                    
-                    if (!productName) {
-                        skippedRows.push(`Row ${i+1}: Missing product name — skipped`);
-                        continue;
-                    }
-                    
-                    if (isNaN(threshold)) {
-                        threshold = undefined; // So we don't overwrite with NaN
-                    }
+                    try {
+                        const row = records[i];
+                        processedRows++;
+                        
+                        const productName = row.name ? row.name.trim() : null;
+                        const vendorName = row.vendor_name ? row.vendor_name.trim() : null;
+                        const rowSku = row.sku ? row.sku.trim() : null;
+                        
+                        if (!productName) {
+                            skippedRows.push(`Row ${i+1}: Missing product name — skipped`);
+                            continue;
+                        }
+                        
+                        if (rowSku) {
+                            if (seenSkus.has(rowSku)) {
+                                skippedRows.push(`Row ${i+1}: Duplicate SKU '${rowSku}' already used by row ${seenSkus.get(rowSku)} in this file — skipped`);
+                                continue;
+                            }
+                            seenSkus.set(rowSku, i+1);
+                        }
+                        
+                        let threshold = undefined;
+                        if (row.threshold !== undefined && row.threshold !== null && String(row.threshold).trim() !== '') {
+                            const cleanedThreshold = String(row.threshold).replace(/,/g, '').trim();
+                            threshold = parseInt(cleanedThreshold, 10);
+                            if (isNaN(threshold)) {
+                                skippedRows.push(`Row ${i+1}: Threshold value '${row.threshold}' could not be read as a number — defaulted to 10`);
+                                threshold = undefined;
+                            }
+                        }
 
                     // Duplicate check (1. by SKU, 2. by Name)
                     let existingProduct = null;
@@ -368,9 +384,12 @@ exports.bulkUpload = async (req, res) => {
                         }
 
                         // Check stock discrepancy (do not auto-apply; surface for admin review)
-                        if (row.quantity !== undefined && row.quantity.trim() !== '') {
-                            const uploadedQty = parseInt(row.quantity, 10);
-                            if (!isNaN(uploadedQty) && uploadedQty >= 0) {
+                        if (row.quantity !== undefined && row.quantity !== null && String(row.quantity).trim() !== '') {
+                            const cleanedQty = String(row.quantity).replace(/,/g, '').trim();
+                            const uploadedQty = parseInt(cleanedQty, 10);
+                            if (isNaN(uploadedQty)) {
+                                skippedRows.push(`Row ${i+1}: Stock value '${row.quantity}' could not be read as a number — ignored for stock check`);
+                            } else if (uploadedQty >= 0) {
                                 const stockCheck = await db.query(
                                     'SELECT quantity FROM stock_levels WHERE product_id = $1 AND tenant_id = $2',
                                     [existingProdId, tenantId]
@@ -455,9 +474,15 @@ exports.bulkUpload = async (req, res) => {
                     }
 
                     let initialQty = 0;
-                    if (row.quantity !== undefined && row.quantity.trim() !== '') {
-                        const qtyParsed = parseInt(row.quantity, 10);
-                        if (!isNaN(qtyParsed) && qtyParsed >= 0) initialQty = qtyParsed;
+                    if (row.quantity !== undefined && row.quantity !== null && String(row.quantity).trim() !== '') {
+                        const cleanedQty = String(row.quantity).replace(/,/g, '').trim();
+                        const qtyParsed = parseInt(cleanedQty, 10);
+                        if (isNaN(qtyParsed)) {
+                            skippedRows.push(`Row ${i+1}: Stock value '${row.quantity}' could not be read as a number — defaulted to 0`);
+                            initialQty = 0;
+                        } else if (qtyParsed >= 0) {
+                            initialQty = qtyParsed;
+                        }
                     }
 
                     await db.query(
@@ -467,6 +492,11 @@ exports.bulkUpload = async (req, res) => {
                     
                     if (vendorId) affectedVendorIds.add(vendorId);
                     newCount++;
+                    } catch (rowError) {
+                        skippedRows.push(`Row ${i+1}: Unexpected error — ${rowError.message}`);
+                        console.error(`Row ${i+1} processing error:`, rowError);
+                        continue;
+                    }
                 }
                 
                 await db.query('COMMIT');
