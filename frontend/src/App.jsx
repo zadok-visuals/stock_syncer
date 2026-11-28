@@ -32,14 +32,9 @@ import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
 import Contact from './pages/Contact';
 import AcceptInvite from './pages/AcceptInvite';
+import Unauthorized from './pages/Unauthorized';
 import CookieBanner from './components/CookieBanner';
-
-const ProtectedRoute = ({ children, allowedRoles }) => {
-  const { user } = useContext(AuthContext);
-  if (!user) return <Navigate to="/login" />;
-  if (allowedRoles && !allowedRoles.includes(user.role)) return <Navigate to="/dashboard" />;
-  return children;
-};
+import ProtectedRoute from './components/ProtectedRoute';
 
 const DashboardRouter = () => {
   const { user } = useContext(AuthContext);
@@ -91,7 +86,20 @@ const DashboardRouter = () => {
 };
 
 function App() {
-  const { user } = useContext(AuthContext);
+  const { user, loading } = useContext(AuthContext);
+
+  // While the session is being restored from the stored token, `user` is still
+  // null. Rendering the unauthenticated tree here used to redirect to /login
+  // and then, once the profile resolved, bounce to /dashboard — so every
+  // refresh flashed the login page and lost the page you were on.
+  if (loading) {
+    return (
+      <div className="app-loading">
+        <div className="app-loading-spinner" />
+        <span>Loading…</span>
+      </div>
+    );
+  }
 
   if (!user) {
     return (
@@ -130,7 +138,8 @@ function App() {
         <Route path="/privacy-policy" element={<PrivacyPolicy />} />
         <Route path="/terms-of-service" element={<TermsOfService />} />
         <Route path="/contact" element={<Contact />} />
-        
+        <Route path="/unauthorized" element={<Unauthorized />} />
+
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
