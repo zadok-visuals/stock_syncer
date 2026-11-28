@@ -120,16 +120,23 @@ exports.suspendVendor = async (req, res) => {
         const { tenantId } = req.user;
         const { vendorId } = req.params;
 
-        await db.query(
-            "UPDATE vendor_tenants SET status = 'suspended' WHERE vendor_id = $1 AND tenant_id = $2",
+        // Suspend only THIS supermarket's link to the vendor.
+        //
+        // This used to also set vendors.status = 'suspended', which is the
+        // vendor's platform-wide account and billing status — so one
+        // supermarket suspending a shared supplier cut that supplier off from
+        // every other supermarket and zeroed their subscription.
+        const result = await db.query(
+            "UPDATE vendor_tenants SET status = 'suspended' WHERE vendor_id = $1 AND tenant_id = $2 RETURNING id",
             [vendorId, tenantId]
         );
-        
-        await db.query(
-            "UPDATE vendors SET status = 'suspended' WHERE vendor_id = $1",
-            [vendorId]
-        );
 
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Vendor not found' });
+        }
+
+        // The vendor's fee drops because recalculateVendorTiers only counts
+        // vendor_tenants rows with status = 'active'.
         billingController.recalculateVendorTiers(vendorId).catch(console.error);
 
         res.json({ message: 'Vendor suspended successfully' });
@@ -161,11 +168,16 @@ exports.updateEmailAndInvite = async (req, res) => {
 
         const newStatus = sendInvite ? 'invited' : 'pending_invite';
 
+        // Only contact details go on the vendor row. 'invited' and
+        // 'pending_invite' describe the state of this tenant's relationship
+        // with the vendor, not the vendor's account standing — writing them to
+        // vendors.status wiped the billing status of an active paying vendor
+        // and dropped them out of the MRR figures.
         await db.query(
-            "UPDATE vendors SET email = $1, contact_name = $2, phone = $3, status = $4 WHERE vendor_id = $5",
-            [email, contact_name || null, phone || null, newStatus, vendorId]
+            "UPDATE vendors SET email = $1, contact_name = $2, phone = $3 WHERE vendor_id = $4",
+            [email, contact_name || null, phone || null, vendorId]
         );
-        
+
         await db.query(
             "UPDATE vendor_tenants SET status = $1 WHERE vendor_id = $2 AND tenant_id = $3",
             [newStatus, vendorId, tenantId]
@@ -218,8 +230,10 @@ exports.bulkInvite = async (req, res) => {
             );
             if (check.rows.length === 0) continue;
 
+            // As in updateEmailAndInvite: 'invited' belongs on the link, not on
+            // the vendor's account status.
             await db.query(
-                "UPDATE vendors SET email = $1, contact_name = $2, phone = $3, company_name = COALESCE($5, company_name), status = 'invited' WHERE vendor_id = $4",
+                "UPDATE vendors SET email = $1, contact_name = $2, phone = $3, company_name = COALESCE($5, company_name) WHERE vendor_id = $4",
                 [v.email, v.contact_name || null, v.phone || null, v.vendor_id, v.company_name || null]
             );
             
