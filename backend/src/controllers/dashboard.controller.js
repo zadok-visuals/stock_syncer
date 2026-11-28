@@ -1,4 +1,6 @@
 const db = require('../db/pool');
+const { tenantFee, addLicensePeriod } = require('../config/pricing');
+const { hasPaidForCurrentPeriod } = require('../services/subscription.service');
 
 exports.getStats = async (req, res) => {
     try {
@@ -195,10 +197,25 @@ exports.updateBillingCycle = async (req, res) => {
             });
         }
 
-        // No active plan — apply immediately
-        const fee = billing_cycle === 'yearly' ? 25000 : 3000;
-        const expiryDate = new Date();
-        expiryDate.setDate(expiryDate.getDate() + (billing_cycle === 'yearly' ? 365 : 30));
+        // No active plan — a switch may be applied immediately, but only for
+        // accounts entitled to one. Extending license_expires_at here used to
+        // be unconditional, which let any admin whose licence had lapsed grant
+        // themselves a free 30- or 365-day renewal by toggling the cycle.
+        const isTrial = tenant.subscription_status === 'trial';
+        const hasPaid = isTrial
+            ? false
+            : await hasPaidForCurrentPeriod('tenant', tenantId, currentCycle);
+
+        if (!isTrial && !hasPaid) {
+            return res.status(402).json({
+                message: 'An active subscription is required.',
+                error: 'An active subscription is required.',
+                code: 'SUBSCRIPTION_REQUIRED'
+            });
+        }
+
+        const fee = tenantFee(billing_cycle);
+        const expiryDate = addLicensePeriod(billing_cycle);
 
         await db.query(
             `UPDATE tenants SET billing_cycle = $1, monthly_fee = $2, license_expires_at = $3, pending_billing_cycle = NULL WHERE tenant_id = $4`,

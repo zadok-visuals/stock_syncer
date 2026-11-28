@@ -1,4 +1,6 @@
 const db = require('../db/pool');
+const { addLicensePeriod } = require('../config/pricing');
+const { hasPaidForCurrentPeriod } = require('../services/subscription.service');
 
 exports.getStats = async (req, res) => {
     try {
@@ -188,11 +190,27 @@ exports.updateBillingCycle = async (req, res) => {
             });
         }
 
-        // No active plan — apply immediately
+        // No active plan — a switch may be applied immediately, but only for
+        // accounts entitled to one. Extending license_expires_at here used to
+        // be unconditional, and this route is deliberately exempt from
+        // requireActiveSubscription, so an expired vendor could grant
+        // themselves a free 30- or 365-day renewal by toggling the cycle.
+        const isTrial = vendor.status === 'trial';
+        const hasPaid = isTrial
+            ? false
+            : await hasPaidForCurrentPeriod('vendor', vendorId, currentCycle);
+
+        if (!isTrial && !hasPaid) {
+            return res.status(402).json({
+                message: 'An active subscription is required.',
+                error: 'An active subscription is required.',
+                code: 'SUBSCRIPTION_REQUIRED'
+            });
+        }
+
         await db.query('UPDATE vendors SET billing_cycle = $1 WHERE vendor_id = $2', [billing_cycle, vendorId]);
 
-        const expiryDate = new Date();
-        expiryDate.setDate(expiryDate.getDate() + (billing_cycle === 'yearly' ? 365 : 30));
+        const expiryDate = addLicensePeriod(billing_cycle);
 
         await db.query(`
             UPDATE vendors
