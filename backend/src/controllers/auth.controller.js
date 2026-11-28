@@ -122,6 +122,17 @@ exports.login = async (req, res) => {
             return res.status(401).json({ error: 'Invalid credentials' });
         }
 
+        // The password is correct, but the account may have been deactivated.
+        // deactivateStaff sets users.status = 'suspended'; without this check a
+        // deactivated user kept logging in with full access.
+        if (user.status === 'suspended') {
+            return res.status(401).json({
+                message: 'Your account has been deactivated. Contact your administrator.',
+                // `error` as well, because the frontend surfaces data.error.
+                error: 'Your account has been deactivated. Contact your administrator.'
+            });
+        }
+
         // Successful login, reset attempts and update last_login
         await db.query('UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_login = NOW() WHERE id = $1', [user.id]);
 
