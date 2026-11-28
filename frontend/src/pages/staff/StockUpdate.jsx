@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { getProducts, updateStock } from '../../utils/api';
 import { Search, Filter, RefreshCw } from 'lucide-react';
 

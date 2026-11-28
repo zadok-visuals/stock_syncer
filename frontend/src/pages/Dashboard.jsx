@@ -1,8 +1,9 @@
-import React, { useContext } from 'react';
+import { useContext, useState, useEffect } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useNavigate, Outlet, Link, useLocation } from 'react-router-dom';
 import { LayoutDashboard, Package, Users, Contact, Bell, LogOut, CreditCard, User, Menu, AlertTriangle } from 'lucide-react';
 import LockedScreen from '../components/LockedScreen';
+import api from '../utils/api';
 
 const roleLabel = (role) => {
     switch(role) {
@@ -19,11 +20,75 @@ const Dashboard = () => {
     const navigate = useNavigate();
     const location = useLocation();
 
-    const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
-    const [showLogoutModal, setShowLogoutModal] = React.useState(false);
+    // ── Every hook is declared here, above the `if (!user)` return below. ──
+    // They used to straddle that early return, so the hook count swung between
+    // 2 and 6 depending on whether `user` was populated, which is exactly the
+    // ordering React forbids.
+    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+    const [showLogoutModal, setShowLogoutModal] = useState(false);
+    const [overdueCount, setOverdueCount] = useState(0);
+    const [licenseStatus, setLicenseStatus] = useState(null);
+    const [bannerDismissed, setBannerDismissed] = useState(false);
+
+    // Handle escape key for logout modal
+    useEffect(() => {
+        if (!showLogoutModal) return;
+
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                setShowLogoutModal(false);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [showLogoutModal]);
+
+    useEffect(() => {
+        if (!user || user.role !== 'SUPER_ADMIN') return;
+
+        let cancelled = false;
+        const fetchOverdue = async () => {
+            try {
+                const res = await api.get('/super-admin/billing');
+                if (!cancelled && res.data && res.data.summary) {
+                    setOverdueCount(res.data.summary.totalOverdue || 0);
+                }
+            } catch (err) {
+                console.error('Failed to fetch overdue count', err);
+            }
+        };
+        fetchOverdue();
+        return () => { cancelled = true; };
+    }, [user]);
+
+    // License expiry banner
+    useEffect(() => {
+        if (!user || (user.role !== 'SUPERMARKET_ADMIN' && user.role !== 'VENDOR')) return;
+
+        let cancelled = false;
+        const fetchLicense = async () => {
+            try {
+                const res = await api.get('/dashboard/license-status');
+                if (!cancelled && res.data && res.data.license_expires_at) {
+                    setLicenseStatus(res.data);
+                }
+            } catch (err) {
+                console.error('Failed to fetch license status', err);
+            }
+        };
+        fetchLicense();
+        return () => { cancelled = true; };
+    }, [user]);
+
+    // ── End of hooks. Safe to return early from here on. ──
 
     if (!user) {
-        return <p>Loading...</p>;
+        return (
+            <div className="app-loading">
+                <div className="app-loading-spinner" />
+                <span>Loading…</span>
+            </div>
+        );
     }
 
     const handleLogoutClick = () => {
@@ -42,57 +107,6 @@ const Dashboard = () => {
     const closeMobileMenu = () => {
         setIsMobileMenuOpen(false);
     };
-
-    // Handle escape key for logout modal
-    React.useEffect(() => {
-        const handleKeyDown = (e) => {
-            if (e.key === 'Escape' && showLogoutModal) {
-                cancelLogout();
-            }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [showLogoutModal]);
-
-    const [overdueCount, setOverdueCount] = React.useState(0);
-
-    React.useEffect(() => {
-        if (user && user.role === 'SUPER_ADMIN') {
-            const fetchOverdue = async () => {
-                try {
-                    const { default: api } = await import('../utils/api');
-                    const res = await api.get('/super-admin/billing');
-                    if (res.data && res.data.summary) {
-                        setOverdueCount(res.data.summary.totalOverdue || 0);
-                    }
-                } catch (err) {
-                    console.error('Failed to fetch overdue count', err);
-                }
-            };
-            fetchOverdue();
-        }
-    }, [user]);
-
-    // License expiry banner
-    const [licenseStatus, setLicenseStatus] = React.useState(null);
-    const [bannerDismissed, setBannerDismissed] = React.useState(false);
-
-    React.useEffect(() => {
-        if (user && (user.role === 'SUPERMARKET_ADMIN' || user.role === 'VENDOR')) {
-            const fetchLicense = async () => {
-                try {
-                    const { default: api } = await import('../utils/api');
-                    const res = await api.get('/dashboard/license-status');
-                    if (res.data && res.data.license_expires_at) {
-                        setLicenseStatus(res.data);
-                    }
-                } catch (err) {
-                    console.error('Failed to fetch license status', err);
-                }
-            };
-            fetchLicense();
-        }
-    }, [user]);
 
     const showBanner = !bannerDismissed &&
         licenseStatus &&
@@ -248,8 +262,8 @@ const Dashboard = () => {
                             ? new Date(licenseStatus.license_expires_at).toLocaleDateString()
                             : '';
 
-                        let message = '';
-                        let linkText = '';
+                        let message;
+                        let linkText;
 
                         if (isTrial) {
                             if (expired) {

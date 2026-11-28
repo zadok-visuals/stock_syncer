@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getProducts, addProduct, editProduct, bulkUploadCSV, getVendors, bulkInviteVendors, bulkResolveStock } from '../../utils/api';
 import { Upload, Plus, Download, RefreshCw, Filter, Edit2 } from 'lucide-react';
@@ -210,10 +210,10 @@ const ProductManagement = () => {
             <RefreshCw size={16} style={{ animation: refreshing ? 'spin 0.8s linear infinite' : 'none' }} />
             {refreshing ? 'Refreshing...' : 'Refresh'}
           </button>
-          {/* <button className="btn btn-outline" onClick={downloadTemplate}>
+          <button className="btn btn-outline" onClick={downloadTemplate}>
             <Download size={18} /> CSV Template
-          </button> */}
-          
+          </button>
+
           <button className="btn" onClick={() => fileInputRef.current.click()} disabled={uploading}>
             {uploading ? <span className="spinner"></span> : <Upload size={18} />} Bulk CSV Upload
           </button>
@@ -452,7 +452,7 @@ const ProductManagement = () => {
                 </p>
                 
                 <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
-                  {newVendors.map((v, index) => {
+                  {newVendors.map((v) => {
                     const isEmailValid = v.email === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email);
                     return (
                       <div key={v.vendor_id} style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', marginBottom: '1rem', padding: '1rem', border: '1px solid #e5e7eb', borderRadius: '8px' }}>

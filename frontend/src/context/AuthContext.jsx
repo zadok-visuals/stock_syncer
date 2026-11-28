@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useState, useEffect, useCallback } from 'react';
 import { loginCall, fetchProfileCall } from '../utils/api';
 
 export const AuthContext = createContext();

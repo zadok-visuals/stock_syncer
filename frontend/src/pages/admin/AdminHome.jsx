@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getDashboardStats, getVendors, getProducts } from '../../utils/api';
-import { Package, Users, Bell, Activity, AlertTriangle } from 'lucide-react';
+import { Package, Users, Bell, AlertTriangle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 const AdminHome = () => {

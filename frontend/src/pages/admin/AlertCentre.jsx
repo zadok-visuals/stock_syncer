@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { getAlerts, getVendors } from '../../utils/api';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
