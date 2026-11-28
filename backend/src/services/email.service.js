@@ -38,7 +38,6 @@ const SUPPRESSIBLE_TYPES = new Set([
     'LICENSE_OVERDUE',
     'LICENSE_EXPIRES_TOMORROW',
     'TRIAL_ENDED',
-    'TRIAL_OVERDUE',
 ]);
 
 const isSuppressible = (type) =>
@@ -195,19 +194,21 @@ exports.sendLicenseReminderEmail = async (email, name, entityType, daysRemaining
     if (daysRemaining === 0) {
         subject = `Your StockSync ${planType} has expired today`;
         urgencyHtml = `<p style="color:#dc2626;font-weight:bold;">Your access may be restricted if payment is not received. ${isTrial ? 'Choose a plan' : 'Renew'} now to continue using StockSync without interruption.</p>`;
-        emailType = isTrial ? 'TRIAL_ENDED' : 'LICENSE_EXPIRED_TODAY';
+        // Trial keys must match the dedupe keys cron.js builds, or
+        // alreadySentRecently never finds the log row and the mail repeats daily.
+        emailType = isTrial ? 'TRIAL_WARNING_0' : 'LICENSE_EXPIRED_TODAY';
     } else if (daysRemaining < 0) {
         subject = `Action required: Your StockSync ${planType} is overdue`;
         urgencyHtml = `<p style="color:#dc2626;font-weight:bold;">Your ${planType} expired on ${expiryDateStr} and is now <strong>${daysOverdue} day${daysOverdue !== 1 ? 's' : ''}</strong> overdue. Please ${isTrial ? 'choose a plan' : 'renew'} immediately to restore full access.</p>`;
-        emailType = isTrial ? 'TRIAL_OVERDUE' : 'LICENSE_OVERDUE';
+        emailType = isTrial ? 'TRIAL_ENDED' : 'LICENSE_OVERDUE';
     } else if (daysRemaining === 1) {
         subject = `Your StockSync ${planType} expires tomorrow`;
         urgencyHtml = `<p style="color:#d97706;font-weight:bold;">⚠️ Your ${entityLabel} ${planType} expires <strong>tomorrow</strong>. ${isTrial ? 'Choose a plan' : 'Renew'} now to avoid any service interruption.</p>`;
-        emailType = isTrial ? 'TRIAL_EXPIRES_TOMORROW' : 'LICENSE_EXPIRES_TOMORROW';
+        emailType = isTrial ? 'TRIAL_WARNING_1' : 'LICENSE_EXPIRES_TOMORROW';
     } else {
         subject = `Your StockSync ${planType} expires in ${daysRemaining} days`;
         urgencyHtml = `<p>Your ${entityLabel} ${planType} on StockSync will expire on <strong>${expiryDateStr}</strong>. To avoid any interruption to your service, please ${isTrial ? 'choose a plan' : 'renew'} before then.</p>`;
-        emailType = isTrial ? `TRIAL_EXPIRES_IN_${daysRemaining}` : `LICENSE_EXPIRES_IN_${daysRemaining}`;
+        emailType = isTrial ? `TRIAL_WARNING_${daysRemaining}` : `LICENSE_EXPIRES_IN_${daysRemaining}`;
     }
 
     const html = `
@@ -361,7 +362,9 @@ exports.sendAutoRenewWarningEmail = async (email, name, renewDate, amount, cardL
 
     const text = `Upcoming Auto-Renewal\n\nHi ${name},\nYour ${cycle} plan will auto-renew on ${renewDateStr}.\nAmount: ₦${parseInt(amount).toLocaleString()}\nCard: ending in ${cardLastFour}\n\nManage billing: ${billingUrl}`;
 
-    await sendEmail(email, subject, html, text, 'AUTO_RENEW_WARNING');
+    // cron.js dedupes this on AUTO_RENEW_WARNING_3; it is only sent at the
+    // 3-day milestone. If another milestone is added, both sides must change.
+    await sendEmail(email, subject, html, text, 'AUTO_RENEW_WARNING_3');
 };
 
 exports.sendAutoRenewReceiptEmail = async (email, name, amount, newExpiry, cycle, cardLastFour) => {
