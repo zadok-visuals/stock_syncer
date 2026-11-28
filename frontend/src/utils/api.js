@@ -1,5 +1,22 @@
 export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+/**
+ * Drop the session and send the user to sign in again.
+ *
+ * Called on a 401 so an expired or revoked token produces one clean redirect
+ * instead of an opaque failure in every component that happens to be fetching.
+ */
+const handleUnauthorized = () => {
+  try {
+    localStorage.removeItem('token');
+  } catch {
+    // Private browsing / blocked storage — nothing to clear.
+  }
+  if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+    window.location.replace('/login');
+  }
+};
+
 const fetchWithAuth = async (url, options = {}) => {
   const token = localStorage.getItem('token');
   const headers = {
@@ -8,10 +25,40 @@ const fetchWithAuth = async (url, options = {}) => {
   };
 
   const response = await fetch(`${API_URL}${url}`, { ...options, headers });
+
+  // An expired or revoked token should log the user out once, not surface as a
+  // per-call error in whichever component happened to be fetching.
+  if (response.status === 401) {
+    handleUnauthorized();
+    const err = new Error('Your session has expired. Please sign in again.');
+    err.status = 401;
+    throw err;
+  }
+
+  // 204 and other empty successes carry no body to parse.
+  if (response.status === 204 || response.headers.get('content-length') === '0') {
+    if (!response.ok) {
+      const err = new Error(`Unexpected server response (status ${response.status})`);
+      err.status = response.status;
+      throw err;
+    }
+    return null;
+  }
+
+  // A proxy error page, a gateway timeout or an HTML stack trace used to reach
+  // response.json() and fail with an unreadable JSON parse error.
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    const err = new Error(`Unexpected server response (status ${response.status})`);
+    err.status = response.status;
+    throw err;
+  }
+
   const data = await response.json();
-  
+
   if (!response.ok) {
-    const err = new Error(data.error || 'API Request Failed');
+    const err = new Error(data.error || data.message || 'API Request Failed');
+    err.status = response.status;
     err.response = { data };
     throw err;
   }
