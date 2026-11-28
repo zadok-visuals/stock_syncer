@@ -109,25 +109,34 @@ exports.applyFreeTrial = async (req, res) => {
         const { tenantId } = req.params;
         
         // 14 day trial
-        const nextMonth = new Date();
-        nextMonth.setDate(nextMonth.getDate() + 14);
+        const trialEnds = new Date();
+        trialEnds.setDate(trialEnds.getDate() + 14);
 
-        await db.query(`
-            INSERT INTO subscriptions (entity_type, entity_id, tier, amount, billing_date, status) 
-            VALUES ('tenant', $1, 'free', 0.00, $2, 'active')
-            ON CONFLICT (sub_id) DO UPDATE SET billing_date = $2, tier = 'free'
-        `, [tenantId, nextMonth]); // ON CONFLICT isn't fully accurate here unless we do ON CONFLICT ON entity_id but we don't have a unique constraint. 
-        // Better way: Delete existing and insert new
-        
+        // Replace any existing subscription row for this tenant. The previous
+        // version inserted a row, deleted every row for the tenant (including
+        // the one it had just written), then inserted again — three statements
+        // to achieve one.
         await db.query("DELETE FROM subscriptions WHERE entity_type = 'tenant' AND entity_id = $1", [tenantId]);
         await db.query(
             "INSERT INTO subscriptions (entity_type, entity_id, tier, amount, billing_date, status) VALUES ('tenant', $1, 'free', 0.00, $2, 'active')",
-            [tenantId, nextMonth]
+            [tenantId, trialEnds]
         );
 
-        await db.query("UPDATE tenants SET subscription_status = 'active' WHERE tenant_id = $1", [tenantId]);
+        // Set the trial status AND its end dates. Previously only
+        // subscription_status was written, leaving trial_ends_at and
+        // license_expires_at NULL — and the nightly job selects only tenants
+        // where one of those is non-null, so a "14-day trial" was never
+        // checked again and became permanent free access.
+        await db.query(
+            `UPDATE tenants
+             SET subscription_status = 'trial',
+                 trial_ends_at       = $1,
+                 license_expires_at  = $1
+             WHERE tenant_id = $2`,
+            [trialEnds, tenantId]
+        );
 
-        res.json({ message: '14-day Free trial applied successfully' });
+        res.json({ message: '14-day Free trial applied successfully', trial_ends_at: trialEnds });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to apply free trial' });
