@@ -297,6 +297,9 @@ const licenseExpiryCheck = async () => {
         `);
 
         for (const row of vendorsRes.rows) {
+            // CSV-autocreated vendors are inserted with email = '', which passes
+            // the query's IS NOT NULL filter and then fails at the provider.
+            if (!row.email || !String(row.email).trim()) continue;
             accountsChecked++;
             const now = new Date();
             const isTrial = row.status === 'trial';

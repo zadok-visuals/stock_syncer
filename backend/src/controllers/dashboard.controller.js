@@ -10,13 +10,23 @@ exports.getStats = async (req, res) => {
             return res.status(403).json({ error: 'Tenant ID is required' });
         }
 
-        const productsQuery = await db.query('SELECT COUNT(*) FROM products WHERE tenant_id = $1', [tenantId]);
+        // Only active products, so the dashboard count agrees with the figures
+        // billing works from (fn_calculate_vendor_fee counts active = TRUE).
+        const productsQuery = await db.query(
+            'SELECT COUNT(*) FROM products WHERE tenant_id = $1 AND active = TRUE',
+            [tenantId]
+        );
         const totalProducts = parseInt(productsQuery.rows[0].count, 10);
 
         const alertsQuery = await db.query("SELECT COUNT(*) FROM alerts WHERE tenant_id = $1 AND status = 'pending'", [tenantId]);
         const activeAlerts = parseInt(alertsQuery.rows[0].count, 10);
 
-        const vendorsQuery = await db.query('SELECT COUNT(*) FROM vendor_tenants WHERE tenant_id = $1', [tenantId]);
+        // Likewise only live vendor links: invited, pending_invite and suspended
+        // connections were being counted as vendors.
+        const vendorsQuery = await db.query(
+            "SELECT COUNT(*) FROM vendor_tenants WHERE tenant_id = $1 AND status = 'active'",
+            [tenantId]
+        );
         const totalVendors = parseInt(vendorsQuery.rows[0].count, 10);
 
         const healthQuery = await db.query('SELECT status, COUNT(*) FROM v_stock_status WHERE tenant_id = $1 GROUP BY status', [tenantId]);
