@@ -247,3 +247,46 @@ export const unsubscribeCall = async (email, token) => {
   if (!response.ok) throw new Error(data.error || 'Could not unsubscribe');
   return data;
 };
+
+// ─── Smart import pipeline ───────────────────────────────────────────────────
+
+const uploadTo = async (path, file, extraFields = {}) => {
+  const token = localStorage.getItem('token');
+  const formData = new FormData();
+  formData.append('file', file);
+  Object.entries(extraFields).forEach(([k, v]) => formData.append(k, v));
+
+  const response = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData,
+  });
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(`Unexpected server response (status ${response.status})`);
+  }
+
+  const data = await response.json();
+  if (!response.ok) {
+    const err = new Error(data.error || 'Upload failed');
+    err.response = { data };
+    throw err;
+  }
+  return data;
+};
+
+/** Reads headers + 3 sample rows. Writes nothing to the database. */
+export const importPreview = (file) => uploadTo('/import/preview', file);
+
+/** Applies a column mapping and imports the rows. */
+export const importConfirm = (file, columnMap) =>
+  uploadTo('/import/confirm', file, { columnMap: JSON.stringify(columnMap) });
+
+export const getImportTemplates = () => fetchWithAuth('/import/templates');
+
+export const saveImportTemplate = (name, columnMap) => fetchWithAuth('/import/save-template', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ name, columnMap }),
+});

@@ -1,8 +1,9 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getProducts, addProduct, editProduct, bulkUploadCSV, getVendors, bulkInviteVendors, bulkResolveStock } from '../../utils/api';
-import { Upload, Plus, Download, RefreshCw, Filter, Edit2 } from 'lucide-react';
+import { Upload, Plus, Download, RefreshCw, Filter, Edit2, FileSpreadsheet } from 'lucide-react';
 import CsvMappingModal from '../../components/CsvMappingModal';
+import ImportModal from '../../components/ImportModal';
 
 const ProductManagement = () => {
   const navigate = useNavigate();
@@ -21,6 +22,7 @@ const ProductManagement = () => {
   const [editFormData, setEditFormData] = useState({ product_id: '', name: '', sku: '', category: '', unit: '', threshold: 10 });
   const fileInputRef = useRef(null);
 
+  const [showSmartImport, setShowSmartImport] = useState(false);
   const [importSummary, setImportSummary] = useState(null);
   const [newVendors, setNewVendors] = useState([]);
   const [sendingInvites, setSendingInvites] = useState(false);
@@ -212,6 +214,10 @@ const ProductManagement = () => {
           </button>
           <button className="btn btn-outline" onClick={downloadTemplate}>
             <Download size={18} /> CSV Template
+          </button>
+
+          <button className="btn btn-outline" onClick={() => setShowSmartImport(true)}>
+            <FileSpreadsheet size={18} /> Smart Import
           </button>
 
           <button className="btn" onClick={() => fileInputRef.current.click()} disabled={uploading}>
@@ -504,6 +510,13 @@ const ProductManagement = () => {
             )}
           </div>
         </div>
+      )}
+
+      {showSmartImport && (
+        <ImportModal
+          onClose={() => setShowSmartImport(false)}
+          onImported={() => fetchInitialData()}
+        />
       )}
 
       {showMapping && uploadingFile && (
