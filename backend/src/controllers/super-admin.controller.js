@@ -19,13 +19,15 @@ exports.getTenants = async (req, res) => {
 };
 
 exports.createTenant = async (req, res) => {
+    let client;
     try {
+        client = await db.getClient();
         const { name, address, admin_name, admin_email } = req.body;
 
-        await db.query('BEGIN');
+        await client.query('BEGIN');
 
         // Create tenant
-        const tRes = await db.query(
+        const tRes = await client.query(
             "INSERT INTO tenants (name, address, subscription_status, trial_ends_at, license_expires_at) VALUES ($1, $2, 'trial', NOW() + INTERVAL '14 days', NOW() + INTERVAL '14 days') RETURNING tenant_id",
             [name, address]
         );
@@ -38,7 +40,7 @@ exports.createTenant = async (req, res) => {
         const expiresAt = new Date();
         expiresAt.setHours(expiresAt.getHours() + 72);
 
-        await db.query(
+        await client.query(
             'INSERT INTO invitations (token, email, role, tenant_id, expires_at, name) VALUES ($1, $2, $3, $4, $5, $6)',
             [token, admin_email, 'SUPERMARKET_ADMIN', tenantId, expiresAt, admin_name]
         );
@@ -46,12 +48,14 @@ exports.createTenant = async (req, res) => {
         // Send real email via Resend
         await queueInvitationEmail(admin_email, 'SUPERMARKET_ADMIN', token, name);
 
-        await db.query('COMMIT');
+        await client.query('COMMIT');
         res.status(201).json({ message: 'Tenant created and invited successfully' });
     } catch (err) {
-        await db.query('ROLLBACK');
+        if (client) await client.query('ROLLBACK').catch(() => {});
         console.error(err);
         res.status(500).json({ error: 'Failed to create tenant' });
+    } finally {
+        if (client) client.release();
     }
 };
 

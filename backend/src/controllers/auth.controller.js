@@ -22,7 +22,9 @@ exports.checkSetupStatus = async (req, res) => {
 };
 
 exports.register = async (req, res) => {
+    let client;
     try {
+        client = await db.getClient();
         const { email, name, password, role, tenantId, tenantName, termsAccepted, termsVersion } = req.body;
 
         if (!termsAccepted) {
@@ -34,21 +36,21 @@ exports.register = async (req, res) => {
         }
 
         if (role === 'SUPER_ADMIN') {
-            const superAdminCheck = await db.query("SELECT id FROM users WHERE role = 'SUPER_ADMIN' LIMIT 1");
+            const superAdminCheck = await client.query("SELECT id FROM users WHERE role = 'SUPER_ADMIN' LIMIT 1");
             if (superAdminCheck.rows.length > 0) {
                 return res.status(403).json({ error: 'A Super Admin already exists. Additional Super Admins must be created from the dashboard.' });
             }
         }
 
         // Check if user exists
-        const userCheck = await db.query('SELECT * FROM users WHERE email = $1', [email]);
+        const userCheck = await client.query('SELECT * FROM users WHERE email = $1', [email]);
         if (userCheck.rows.length > 0) {
             return res.status(400).json({ error: 'Email already in use.' });
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        await db.query('BEGIN');
+        await client.query('BEGIN');
 
         let finalTenantId = tenantId || null;
         let vendorId = null;
@@ -56,7 +58,7 @@ exports.register = async (req, res) => {
         // Auto-create tenant for SUPERMARKET_ADMIN self-registration
         if (role === 'SUPERMARKET_ADMIN' && !finalTenantId) {
             const tName = tenantName || `${name}'s Supermarket`;
-            const tRes = await db.query(
+            const tRes = await client.query(
                 "INSERT INTO tenants (name, subscription_status, trial_ends_at, license_expires_at) VALUES ($1, 'trial', NOW() + INTERVAL '14 days', NOW() + INTERVAL '14 days') RETURNING tenant_id",
                 [tName]
             );
@@ -65,26 +67,28 @@ exports.register = async (req, res) => {
 
         // Link vendor for VENDOR registration
         if (role === 'VENDOR') {
-            const vendorCheck = await db.query('SELECT vendor_id FROM vendors WHERE email = $1', [email]);
+            const vendorCheck = await client.query('SELECT vendor_id FROM vendors WHERE email = $1', [email]);
             if (vendorCheck.rows.length > 0) {
                 vendorId = vendorCheck.rows[0].vendor_id;
             } else {
-                await db.query('ROLLBACK');
+                await client.query('ROLLBACK');
                 return res.status(400).json({ error: 'No vendor profile found for this email. Ask a supermarket to invite you first.' });
             }
         }
 
-        const result = await db.query(
+        const result = await client.query(
             'INSERT INTO users (email, name, password, role, tenant_id, vendor_id, terms_accepted, terms_accepted_at, terms_version) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8) RETURNING id, email, name, role',
             [email, name, hashedPassword, role, finalTenantId, vendorId, termsAccepted, termsVersion]
         );
 
-        await db.query('COMMIT');
+        await client.query('COMMIT');
         res.status(201).json({ message: 'User registered successfully', user: result.rows[0] });
     } catch (err) {
-        await db.query('ROLLBACK');
+        if (client) await client.query('ROLLBACK').catch(() => {});
         console.error(err);
         res.status(500).json({ error: 'Internal Server Error' });
+    } finally {
+        if (client) client.release();
     }
 };
 
