@@ -10,3 +10,8 @@ node_modules/
 # Runtime artefacts
 error.log
 *.log
+
+# One-off migration and debug scripts. Kept on disk for reference but not
+# tracked: they are throwaway, often contain hardcoded ids, and several
+# mutate production data when run.
+scripts/
