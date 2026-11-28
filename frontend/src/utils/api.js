@@ -165,3 +165,38 @@ export const updateBillingCycle = (billing_cycle) => fetchWithAuth('/dashboard/b
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ billing_cycle }),
 });
+
+// Password reset
+export const forgotPasswordCall = async (email) => {
+  const response = await fetch(`${API_URL}/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Request failed');
+  return data;
+};
+
+export const resetPasswordCall = async (token, newPassword) => {
+  const response = await fetch(`${API_URL}/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, newPassword }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Could not reset password');
+  return data;
+};
+
+// Email unsubscribe (link arrives in email footers as ?e=<email>&t=<token>)
+export const unsubscribeCall = async (email, token) => {
+  const response = await fetch(`${API_URL}/auth/unsubscribe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, token }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Could not unsubscribe');
+  return data;
+};

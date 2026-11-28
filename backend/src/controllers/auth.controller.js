@@ -3,9 +3,12 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const db = require('../db/pool');
 
+const { sendPasswordResetEmail, unsubscribeToken } = require('../services/email.service');
+
 const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_for_dev';
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_TIME_MS = 15 * 60 * 1000; // 15 minutes
+const RESET_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutes
 
 // Password minimum: 8 characters, mixed case, one number
 const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
@@ -167,7 +170,12 @@ exports.login = async (req, res) => {
 exports.forgotPassword = async (req, res) => {
     try {
         const { email } = req.body;
-        const result = await db.query('SELECT id FROM users WHERE email = $1', [email]);
+
+        if (!email) {
+            return res.status(400).json({ error: 'Email is required' });
+        }
+
+        const result = await db.query('SELECT id, name FROM users WHERE email = $1', [email]);
         const user = result.rows[0];
 
         if (!user) {
@@ -176,19 +184,22 @@ exports.forgotPassword = async (req, res) => {
         }
 
         const resetToken = crypto.randomBytes(32).toString('hex');
-        const resetTokenExpiry = new Date(Date.now() + 15 * 60 * 1000); // 15 mins
+        const resetTokenExpiry = new Date(Date.now() + RESET_TOKEN_TTL_MS);
 
         await db.query(
             'UPDATE users SET reset_token = $1, reset_token_expiry = $2 WHERE id = $3',
             [resetToken, resetTokenExpiry, user.id]
         );
 
-        // MOCK EMAIL SENDING
-        const resetLink = `http://localhost:5173/reset-password?token=${resetToken}`;
-        console.log(`\n========================================`);
-        console.log(`MOCK EMAIL: Password Reset Link for ${email}`);
-        console.log(`Link: ${resetLink}`);
-        console.log(`========================================\n`);
+        // Actually send it. This used to only console.log the link, against a
+        // hardcoded localhost URL, so password reset never worked in production.
+        try {
+            await sendPasswordResetEmail(email, user.name, resetToken, RESET_TOKEN_TTL_MS / 60000);
+        } catch (mailErr) {
+            // Still answer with the neutral message so the endpoint cannot be
+            // used to probe which addresses exist.
+            console.error('Failed to send password reset email:', mailErr.message);
+        }
 
         res.json({ message: 'If that email exists, a password reset link has been sent.' });
     } catch (err) {
@@ -226,5 +237,48 @@ exports.resetPassword = async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
+
+/**
+ * POST /api/auth/unsubscribe
+ *
+ * Email footers link here with the recipient's address and an HMAC of it. The
+ * footers previously pointed at a bare /unsubscribe with no recipient and no
+ * route or endpoint behind it, so the link did nothing at all.
+ *
+ * The token prevents the endpoint being used to unsubscribe arbitrary
+ * addresses, and keeps the response neutral either way.
+ */
+exports.unsubscribe = async (req, res) => {
+    try {
+        const email = (req.body.email || req.query.e || '').trim();
+        const token = (req.body.token || req.query.t || '').trim();
+
+        if (!email || !token) {
+            return res.status(400).json({ error: 'This unsubscribe link is incomplete.' });
+        }
+
+        const expected = unsubscribeToken(email);
+        const a = Buffer.from(token, 'utf8');
+        const b = Buffer.from(expected, 'utf8');
+
+        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+            return res.status(400).json({ error: 'This unsubscribe link is not valid.' });
+        }
+
+        await db.query(
+            `INSERT INTO email_unsubscribes (email) VALUES ($1)
+             ON CONFLICT (email) DO UPDATE SET unsubscribed_at = CURRENT_TIMESTAMP`,
+            [email.toLowerCase()]
+        );
+
+        res.json({
+            message: `${email} will no longer receive stock alerts, digests or billing reminders. Account and security emails will still be delivered.`,
+            email
+        });
+    } catch (err) {
+        console.error('Unsubscribe failed:', err);
+        res.status(500).json({ error: 'Could not process the unsubscribe request.' });
     }
 };

@@ -1,10 +1,64 @@
 const { Resend } = require('resend');
+const crypto = require('crypto');
 const db = require('../db/pool');
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 const FROM_EMAIL = 'StockSync <admin@stock-syncer.visibbu.com>';
 const REPLY_TO = 'admin@stock-syncer.visibbu.com';
+
+const appUrl = () => process.env.FRONTEND_URL || 'http://localhost:5173';
+
+/**
+ * Deterministic unsubscribe token for an address.
+ *
+ * The footer links used to point at a bare /unsubscribe with no way to tell
+ * who was unsubscribing. Signing the address with JWT_SECRET means the link
+ * identifies the recipient without exposing a guessable endpoint that would
+ * let anyone unsubscribe anyone else.
+ */
+const unsubscribeToken = (email) =>
+    crypto.createHmac('sha256', process.env.JWT_SECRET || 'super_secret_jwt_key_for_dev')
+        .update(String(email).trim().toLowerCase())
+        .digest('hex');
+
+const unsubscribeUrl = (email) =>
+    `${appUrl()}/unsubscribe?e=${encodeURIComponent(email)}&t=${unsubscribeToken(email)}`;
+
+/**
+ * Email types a recipient can opt out of. Transactional mail — invitations,
+ * password resets, payment receipts — is always delivered and is deliberately
+ * absent from this list.
+ */
+const SUPPRESSIBLE_TYPES = new Set([
+    'STOCK_ALERT',
+    'DAILY_DIGEST',
+    'TIER_UPDATE',
+    'LICENSE_EXPIRED_TODAY',
+    'LICENSE_OVERDUE',
+    'LICENSE_EXPIRES_TOMORROW',
+    'TRIAL_ENDED',
+    'TRIAL_OVERDUE',
+]);
+
+const isSuppressible = (type) =>
+    SUPPRESSIBLE_TYPES.has(type)
+    || /^LICENSE_EXPIRES_IN_\d+$/.test(type)
+    || /^TRIAL_WARNING_\d+$/.test(type);
+
+const hasUnsubscribed = async (email) => {
+    try {
+        const r = await db.query(
+            'SELECT 1 FROM email_unsubscribes WHERE LOWER(email) = LOWER($1) LIMIT 1',
+            [email]
+        );
+        return r.rows.length > 0;
+    } catch (err) {
+        // Never block a send because the suppression lookup failed.
+        console.error('Unsubscribe lookup failed:', err.message);
+        return false;
+    }
+};
 
 const logEmail = async (email, type, status, errorMessage = null) => {
     try {
@@ -19,6 +73,12 @@ const logEmail = async (email, type, status, errorMessage = null) => {
 
 const sendEmail = async (to, subject, html, text, type) => {
     try {
+        if (isSuppressible(type) && await hasUnsubscribed(to)) {
+            console.log(`[Email] ${to} has unsubscribed — skipping ${type}`);
+            await logEmail(to, type, 'suppressed');
+            return;
+        }
+
         if (!process.env.RESEND_API_KEY) {
             console.log(`\n--- MOCK EMAIL [${type}] ---`);
             console.log(`To: ${to}\nSubject: ${subject}\n${text}`);
@@ -53,11 +113,11 @@ exports.sendInvitationEmail = async (email, role, token, companyName) => {
         <hr />
         <p style="font-size:12px;color:#666;">
             If you didn't expect this invitation, you can safely ignore this email.<br/>
-            <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe">Unsubscribe</a> from future invitations.
+            <a href="${unsubscribeUrl(email)}">Unsubscribe</a> from future invitations.
         </p>
     `;
 
-    const text = `You've been invited to StockSync!\n\nHello,\nYou have been invited to join ${companyName} on StockSync as a ${roleDisplay}.\n\nAccept your invitation: ${inviteLink}\n\nThis link expires in 72 hours.\n\nIf you didn't expect this invitation, you can safely ignore this email.\nUnsubscribe: ${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe`;
+    const text = `You've been invited to StockSync!\n\nHello,\nYou have been invited to join ${companyName} on StockSync as a ${roleDisplay}.\n\nAccept your invitation: ${inviteLink}\n\nThis link expires in 72 hours.\n\nIf you didn't expect this invitation, you can safely ignore this email.\nUnsubscribe: ${unsubscribeUrl(email)}`;
 
     await sendEmail(email, `Invitation to join StockSync: ${companyName}`, html, text, 'INVITATION');
 };
@@ -77,11 +137,11 @@ exports.sendAlertEmail = async (email, productName, quantity, threshold, company
         <p>Please log in to your dashboard to acknowledge and process this alert.</p>
         <hr />
         <p style="font-size:12px;color:#666;">
-            <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe">Unsubscribe</a> from these alerts.
+            <a href="${unsubscribeUrl(email)}">Unsubscribe</a> from these alerts.
         </p>
     `;
 
-    const text = `Low Stock Alert\n\nHello,\nThis is an automated alert from ${companyName} via StockSync.\n\nThe product ${productName} is running low.\n- Current Quantity: ${quantity}\n- Restock Threshold: ${threshold}\n\nPlease log in to your dashboard to acknowledge and process this alert.\n\nUnsubscribe: ${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe`;
+    const text = `Low Stock Alert\n\nHello,\nThis is an automated alert from ${companyName} via StockSync.\n\nThe product ${productName} is running low.\n- Current Quantity: ${quantity}\n- Restock Threshold: ${threshold}\n\nPlease log in to your dashboard to acknowledge and process this alert.\n\nUnsubscribe: ${unsubscribeUrl(email)}`;
 
     await sendEmail(email, `Low Stock Alert: ${productName} at ${companyName}`, html, text, 'STOCK_ALERT');
 };
@@ -104,11 +164,11 @@ exports.sendTierUpdateEmail = async (email, companyName, newTier, newFee) => {
         <p>If you have any questions, please contact billing support.</p>
         <hr />
         <p style="font-size:12px;color:#666;">
-            <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe">Unsubscribe</a> from these alerts.
+            <a href="${unsubscribeUrl(email)}">Unsubscribe</a> from these alerts.
         </p>
     `;
 
-    const text = `Subscription Tier Update\n\nHello ${companyName},\nYour StockSync vendor subscription has been automatically updated.\n\n- New Tier: ${tierName}\n- New Monthly Fee: ${feeFormatted}\n\nUnsubscribe: ${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe`;
+    const text = `Subscription Tier Update\n\nHello ${companyName},\nYour StockSync vendor subscription has been automatically updated.\n\n- New Tier: ${tierName}\n- New Monthly Fee: ${feeFormatted}\n\nUnsubscribe: ${unsubscribeUrl(email)}`;
 
     await sendEmail(email, `StockSync Subscription Update: ${tierName} Tier`, html, text, 'TIER_UPDATE');
 };
@@ -161,7 +221,7 @@ exports.sendLicenseReminderEmail = async (email, name, entityType, daysRemaining
         </p>
         <hr />
         <p style="font-size:12px;color:#666;">
-            <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe">Unsubscribe</a> from billing reminders.
+            <a href="${unsubscribeUrl(email)}">Unsubscribe</a> from billing reminders.
         </p>
     `;
 
@@ -169,7 +229,7 @@ exports.sendLicenseReminderEmail = async (email, name, entityType, daysRemaining
         ? `Your ${planType} expired on ${expiryDateStr} and is now ${daysOverdue} day(s) overdue. ${isTrial ? 'Choose a plan' : 'Renew'} immediately at: ${renewUrl}`
         : `Your ${entityLabel} ${planType} expires on ${expiryDateStr}. ${isTrial ? 'Choose a plan' : 'Renew'} at: ${renewUrl}`;
 
-    const text = `${subject}\n\nHi ${name},\n\n${bodyText}\n\nUnsubscribe: ${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe`;
+    const text = `${subject}\n\nHi ${name},\n\n${bodyText}\n\nUnsubscribe: ${unsubscribeUrl(email)}`;
 
     await sendEmail(email, subject, html, text, emailType);
 };
@@ -236,7 +296,7 @@ exports.sendPlanSwitchRequestedEmail = async (email, name, currentCycle, newCycl
         <p>If you change your mind before then, you can cancel this switch from your <a href="${billingUrl}">billing page</a>.</p>
         <hr />
         <p style="font-size:12px;color:#666;">
-            <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe">Unsubscribe</a> from billing notifications.
+            <a href="${unsubscribeUrl(email)}">Unsubscribe</a> from billing notifications.
         </p>
     `;
 
@@ -295,7 +355,7 @@ exports.sendAutoRenewWarningEmail = async (email, name, renewDate, amount, cardL
         </p>
         <hr />
         <p style="font-size:12px;color:#666;">
-            <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe">Unsubscribe</a> from billing notifications.
+            <a href="${unsubscribeUrl(email)}">Unsubscribe</a> from billing notifications.
         </p>
     `;
 
@@ -352,7 +412,7 @@ exports.sendAutoRenewFailedEmail = async (email, name, amount, cardLastFour) => 
         </p>
         <hr />
         <p style="font-size:12px;color:#666;">
-            <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}/unsubscribe">Unsubscribe</a> from billing notifications.
+            <a href="${unsubscribeUrl(email)}">Unsubscribe</a> from billing notifications.
         </p>
     `;
 
@@ -361,3 +421,88 @@ exports.sendAutoRenewFailedEmail = async (email, name, amount, cardLastFour) => 
     await sendEmail(email, subject, html, text, 'AUTO_RENEW_FAILED');
 };
 
+
+// ─── Password Reset ──────────────────────────────────────────────────────────
+
+/**
+ * Send the password reset link.
+ *
+ * forgotPassword previously only console.logged this link, against a
+ * hardcoded localhost base, so password reset was unreachable in production.
+ * Deliberately not suppressible: it is transactional and account-critical.
+ */
+exports.sendPasswordResetEmail = async (email, name, resetToken, expiresInMinutes = 15) => {
+    const resetLink = `${appUrl()}/reset-password?token=${resetToken}`;
+    const subject = 'Reset your StockSync password';
+
+    const html = `
+        <h2>${subject}</h2>
+        <p>Hi ${name || 'there'},</p>
+        <p>We received a request to reset the password for your StockSync account. Click the button below to choose a new one.</p>
+        <p>
+            <a href="${resetLink}" style="display:inline-block;padding:12px 24px;background-color:#5c3b8a;color:white;text-decoration:none;border-radius:6px;font-weight:bold;">
+                Reset Password
+            </a>
+        </p>
+        <p>If the button doesn't work, copy and paste this link into your browser:</p>
+        <p>${resetLink}</p>
+        <p>This link expires in ${expiresInMinutes} minutes and can only be used once.</p>
+        <hr />
+        <p style="font-size:12px;color:#666;">
+            If you didn't request a password reset you can safely ignore this email — your password has not changed.
+        </p>
+    `;
+
+    const text = `${subject}\n\nHi ${name || 'there'},\n\nWe received a request to reset the password for your StockSync account.\n\nReset it here: ${resetLink}\n\nThis link expires in ${expiresInMinutes} minutes and can only be used once.\n\nIf you didn't request a password reset you can safely ignore this email — your password has not changed.`;
+
+    await sendEmail(email, subject, html, text, 'PASSWORD_RESET');
+};
+
+// ─── Daily Alert Digest ──────────────────────────────────────────────────────
+
+/**
+ * Daily roundup of pending low-stock alerts for a supermarket admin.
+ * Previously the cron built this payload and queueDigestEmail threw it away.
+ */
+exports.sendDigestEmail = async (email, supermarketName, alerts = []) => {
+    const subject = `Daily stock digest: ${alerts.length} item${alerts.length === 1 ? '' : 's'} need attention`;
+
+    const rows = alerts.map(a => `
+        <tr>
+            <td style="padding:6px 10px;border-bottom:1px solid #eee;">${a.product_name || '—'}</td>
+            <td style="padding:6px 10px;border-bottom:1px solid #eee;">${a.vendor_name || '—'}</td>
+            <td style="padding:6px 10px;border-bottom:1px solid #eee;text-align:right;">${a.current_stock ?? '—'}</td>
+        </tr>`).join('');
+
+    const html = `
+        <h2>Daily stock digest</h2>
+        <p>Hi,</p>
+        <p>These products at <strong>${supermarketName}</strong> are at or below their restock threshold and have alerts still pending.</p>
+        <table style="border-collapse:collapse;font-size:14px;">
+            <thead>
+                <tr>
+                    <th style="padding:6px 10px;text-align:left;border-bottom:2px solid #ddd;">Product</th>
+                    <th style="padding:6px 10px;text-align:left;border-bottom:2px solid #ddd;">Vendor</th>
+                    <th style="padding:6px 10px;text-align:right;border-bottom:2px solid #ddd;">In stock</th>
+                </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+        </table>
+        <p><a href="${appUrl()}/dashboard/alerts">Open the alert centre</a></p>
+        <hr />
+        <p style="font-size:12px;color:#666;">
+            <a href="${unsubscribeUrl(email)}">Unsubscribe</a> from the daily digest.
+        </p>
+    `;
+
+    const textRows = alerts
+        .map(a => `- ${a.product_name || '—'} (vendor: ${a.vendor_name || '—'}, in stock: ${a.current_stock ?? '—'})`)
+        .join('\n');
+
+    const text = `Daily stock digest\n\nThese products at ${supermarketName} are at or below their restock threshold:\n\n${textRows}\n\nOpen the alert centre: ${appUrl()}/dashboard/alerts\n\nUnsubscribe: ${unsubscribeUrl(email)}`;
+
+    await sendEmail(email, subject, html, text, 'DAILY_DIGEST');
+};
+
+// Exported for the unsubscribe endpoint to verify link authenticity.
+exports.unsubscribeToken = unsubscribeToken;

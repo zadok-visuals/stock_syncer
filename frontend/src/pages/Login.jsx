@@ -78,6 +78,10 @@ const Login = () => {
               />
             </div>
             
+            <p style={{ textAlign: 'right', marginTop: '-1.25rem', marginBottom: '1.5rem', fontSize: '0.85rem' }}>
+              <Link to="/forgot-password">Forgot password?</Link>
+            </p>
+
             <button type="submit" className="btn btn-login" disabled={loading}>
               {loading ? (
                 <><span className="spinner"></span> Signing in...</>
