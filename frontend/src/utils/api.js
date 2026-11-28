@@ -290,3 +290,7 @@ export const saveImportTemplate = (name, columnMap) => fetchWithAuth('/import/sa
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ name, columnMap }),
 });
+
+// Scan-to-print barcode lookup
+export const lookupBarcode = (barcode) =>
+  fetchWithAuth(`/products/lookup?barcode=${encodeURIComponent(barcode)}`);

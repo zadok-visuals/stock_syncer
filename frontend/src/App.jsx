@@ -16,6 +16,7 @@ import ProductMatching from './pages/admin/ProductMatching';
 
 // Staff Pages
 import StockUpdate from './pages/staff/StockUpdate';
+import ScanToPrint from './pages/staff/ScanToPrint';
 
 // Vendor Pages
 import VendorHome from './pages/vendor/VendorHome';
@@ -53,6 +54,7 @@ const DashboardRouter = () => {
         <Route path="alerts" element={<AlertCentre />} />
         <Route path="billing" element={<AdminBilling />} />
         <Route path="product-matching" element={<ProductMatching />} />
+        <Route path="print-labels" element={<ScanToPrint />} />
       </Routes>
     );
   }
@@ -61,6 +63,7 @@ const DashboardRouter = () => {
     return (
       <Routes>
         <Route path="/" element={<StockUpdate />} />
+        <Route path="print-labels" element={<ScanToPrint />} />
       </Routes>
     );
   }

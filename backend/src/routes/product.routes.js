@@ -13,6 +13,8 @@ router.use(requireActiveSubscription);
 
 // Accessible by Staff and Admin
 router.get('/', checkRole(['SUPERMARKET_ADMIN', 'SUPERMARKET_STAFF']), productController.getProducts);
+// Scan-to-print lookup, used by staff at the shelf edge.
+router.get('/lookup', checkRole(['SUPERMARKET_ADMIN', 'SUPERMARKET_STAFF']), productController.lookupByBarcode);
 router.put('/:productId/stock', checkRole(['SUPERMARKET_ADMIN', 'SUPERMARKET_STAFF']), productController.updateStock);
 
 // Admin only

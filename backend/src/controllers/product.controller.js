@@ -641,3 +641,49 @@ exports.bulkResolveStock = async (req, res) => {
         if (client) client.release();
     }
 };
+
+/**
+ * GET /api/products/lookup?barcode=<sku>
+ *
+ * Backs the scan-to-print screen: a USB barcode scanner types the code and
+ * presses Enter, or the camera decodes one. Scoped to the caller's tenant.
+ *
+ * The store name and address travel with the response so the label and
+ * receipt can be rendered from a single round trip.
+ */
+exports.lookupByBarcode = async (req, res) => {
+    try {
+        const { tenantId } = req.user;
+        const barcode = String(req.query.barcode || '').trim();
+
+        if (!barcode) {
+            return res.status(400).json({ error: 'A barcode or SKU is required' });
+        }
+
+        const result = await db.query(
+            `SELECT p.name          AS item_name,
+                    p.sku,
+                    p.unit_price,
+                    p.category,
+                    p.unit,
+                    t.name          AS store_name,
+                    t.address       AS store_address
+             FROM products p
+             JOIN tenants t ON t.tenant_id = p.tenant_id
+             WHERE p.tenant_id = $1
+               AND LOWER(p.sku) = LOWER($2)
+               AND p.active = TRUE
+             LIMIT 1`,
+            [tenantId, barcode]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Product not found' });
+        }
+
+        res.json(result.rows[0]);
+    } catch (err) {
+        console.error('Barcode lookup failed:', err);
+        res.status(500).json({ error: 'Lookup failed' });
+    }
+};

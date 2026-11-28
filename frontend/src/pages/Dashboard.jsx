@@ -1,7 +1,7 @@
 import { useContext, useState, useEffect } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useNavigate, Outlet, Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Package, Users, Contact, Bell, LogOut, CreditCard, User, Menu, AlertTriangle } from 'lucide-react';
+import { LayoutDashboard, Package, Users, Contact, Bell, LogOut, CreditCard, User, Menu, AlertTriangle, Printer } from 'lucide-react';
 import LockedScreen from '../components/LockedScreen';
 import api from '../utils/api';
 
@@ -150,6 +150,11 @@ const Dashboard = () => {
                                     </Link>
                                 </li>
                                 <li>
+                                    <Link to="/dashboard/print-labels" className={isActive('/dashboard/print-labels')} onClick={closeMobileMenu}>
+                                        <Printer size={20} /> Print Labels
+                                    </Link>
+                                </li>
+                                <li>
                                     <Link to="/dashboard/vendors" className={isActive('/dashboard/vendors')} onClick={closeMobileMenu}>
                                         <Contact size={20} /> Vendors
                                     </Link>
@@ -173,11 +178,18 @@ const Dashboard = () => {
                         )}
                         
                         {user.role === 'SUPERMARKET_STAFF' && (
-                            <li>
-                                <Link to="/dashboard" className={isActive('/dashboard')} onClick={closeMobileMenu}>
-                                    <Package size={20} /> Stock Update
-                                </Link>
-                            </li>
+                            <>
+                                <li>
+                                    <Link to="/dashboard" className={isActive('/dashboard')} onClick={closeMobileMenu}>
+                                        <Package size={20} /> Stock Update
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link to="/dashboard/print-labels" className={isActive('/dashboard/print-labels')} onClick={closeMobileMenu}>
+                                        <Printer size={20} /> Print Labels
+                                    </Link>
+                                </li>
+                            </>
                         )}
 
                         {user.role === 'VENDOR' && (
