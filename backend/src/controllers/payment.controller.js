@@ -63,6 +63,36 @@ const getExpectedFee = async (entityType, entityId) => {
     return null;
 };
 
+/**
+ * Does the caller own the billing entity they are acting on?
+ *
+ * Every payment endpoint takes entityId from the request body, so without
+ * this any authenticated user could pay for, or strip the saved card from,
+ * any other tenant or vendor by guessing its id.
+ *
+ * Super Admins are deliberately not granted a pass here — they administer
+ * billing through /api/super-admin/billing/*, which is role-guarded.
+ */
+const ownsEntity = (user, entityType, entityId) => {
+    if (!user || !entityType || !entityId) return false;
+
+    const target = String(entityId).toLowerCase();
+
+    if (entityType === 'tenant') {
+        return user.role === 'SUPERMARKET_ADMIN'
+            && !!user.tenantId
+            && String(user.tenantId).toLowerCase() === target;
+    }
+
+    if (entityType === 'vendor') {
+        return user.role === 'VENDOR'
+            && !!user.vendorId
+            && String(user.vendorId).toLowerCase() === target;
+    }
+
+    return false;
+};
+
 exports.initiatePayment = async (req, res) => {
     try {
         const { entityId, entityType, email, name } = req.body;
@@ -73,6 +103,11 @@ exports.initiatePayment = async (req, res) => {
 
         if (entityType !== 'tenant' && entityType !== 'vendor') {
             return res.status(400).json({ error: 'entityType must be "tenant" or "vendor"' });
+        }
+
+        if (!ownsEntity(req.user, entityType, entityId)) {
+            console.warn(`[Payment] user ${req.user?.id} (${req.user?.role}) attempted to initiate payment for ${entityType} ${entityId}`);
+            return res.status(403).json({ error: 'Forbidden' });
         }
 
         // The amount is derived here, server-side. Anything the client sent is ignored.
@@ -320,6 +355,11 @@ exports.toggleAutoRenew = async (req, res) => {
             return res.status(400).json({ error: 'Missing parameters' });
         }
 
+        if (!ownsEntity(req.user, entityType, entityId)) {
+            console.warn(`[Payment] user ${req.user?.id} (${req.user?.role}) attempted to toggle auto-renew for ${entityType} ${entityId}`);
+            return res.status(403).json({ error: 'Forbidden' });
+        }
+
         const table = entityType === 'vendor' ? 'vendors' : 'tenants';
         const idCol = entityType === 'vendor' ? 'vendor_id' : 'tenant_id';
 
@@ -338,6 +378,11 @@ exports.removeSavedCard = async (req, res) => {
 
         if (!entityId || !entityType) {
             return res.status(400).json({ error: 'Missing parameters' });
+        }
+
+        if (!ownsEntity(req.user, entityType, entityId)) {
+            console.warn(`[Payment] user ${req.user?.id} (${req.user?.role}) attempted to remove the saved card for ${entityType} ${entityId}`);
+            return res.status(403).json({ error: 'Forbidden' });
         }
 
         const table = entityType === 'vendor' ? 'vendors' : 'tenants';
