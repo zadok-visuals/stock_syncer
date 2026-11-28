@@ -2,6 +2,7 @@ const cron = require('node-cron');
 const db = require('../db/pool');
 const { queueDigestEmail } = require('./email.queue');
 const { sendLicenseReminderEmail } = require('../services/email.service');
+const { normaliseCycle, VENDOR_YEARLY_MULTIPLIER } = require('../config/pricing');
 
 // ─── 1. Daily Alert Digest — 8:00 AM WAT (07:00 UTC) ────────────────────────
 cron.schedule('0 7 * * *', async () => {
@@ -254,14 +255,24 @@ const licenseExpiryCheck = async () => {
                 }
             } else {
                 const cycleToUse = row.pending_billing_cycle || row.billing_cycle || 'monthly';
-                // Vendors fee requires fn_calculate_vendor_fee, but for cron auto-charge, we can use their stored monthly_fee 
-                // OR calculate it if cycle switched. Actually, we should probably fetch it using a subquery.
-                // However, monthly_fee is stored correctly. If it switches to yearly, it's monthly_fee_auto * 10 or similar? 
-                // The vendor fee is dynamically calculated based on connections. 
-                // Let's get the exact amount to charge:
+
+                // fn_calculate_vendor_fee reads vendors.billing_cycle itself, so it
+                // already returns the yearly figure for a vendor on a yearly cycle
+                // (15000/25000/45000 rather than 1500/2500/4500).
                 let feeToUseRes = await db.query('SELECT fn_calculate_vendor_fee($1) as fee', [row.vendor_id]);
                 let feeToUse = parseFloat(feeToUseRes.rows[0].fee);
-                if (cycleToUse === 'yearly') feeToUse = feeToUse * 10; // Vendor yearly is 10x monthly
+
+                // The figure above is denominated in the vendor's STORED cycle.
+                // Convert only when the cycle we are about to charge for differs,
+                // which happens while a vendor is mid-switch (pending_billing_cycle
+                // set but not yet applied). Multiplying unconditionally charged
+                // every established yearly vendor ten times over.
+                const storedCycle = normaliseCycle(row.billing_cycle);
+                if (cycleToUse === 'yearly' && storedCycle === 'monthly') {
+                    feeToUse = feeToUse * VENDOR_YEARLY_MULTIPLIER;
+                } else if (cycleToUse === 'monthly' && storedCycle === 'yearly') {
+                    feeToUse = feeToUse / VENDOR_YEARLY_MULTIPLIER;
+                }
 
                 // 1. Auto-Renew Warning
                 if (row.auto_renew_enabled && daysRemaining === 3 && row.flw_card_token) {
