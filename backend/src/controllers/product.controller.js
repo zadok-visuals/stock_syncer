@@ -234,7 +234,10 @@ exports.bulkUpload = async (req, res) => {
         const { tenantId } = req.user;
         const csvData = req.file.buffer.toString('utf8');
         
-        parse(csvData, { columns: (headers) => headers.map(h => h.trim()), skip_empty_lines: true }, async (err, records) => {
+        // comment: '#' skips the guidance lines the downloadable template puts
+        // above the header row; without it csv-parse read the first comment as
+        // the header and threw "Invalid Record Length".
+        parse(csvData, { columns: (headers) => headers.map(h => h.trim()), skip_empty_lines: true, comment: '#' }, async (err, records) => {
             if (err) return res.status(400).json({ error: 'Failed to parse CSV' });
 
             if (records.length === 0) {

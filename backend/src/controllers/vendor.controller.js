@@ -291,7 +291,7 @@ exports.bulkUpload = async (req, res) => {
         const { tenantId } = req.user;
         const csvData = req.file.buffer.toString('utf8');
         
-        parse(csvData, { columns: true, skip_empty_lines: true }, async (err, records) => {
+        parse(csvData, { columns: true, skip_empty_lines: true, comment: '#' }, async (err, records) => {
             if (err) return res.status(400).json({ error: 'Failed to parse CSV' });
 
             if (records.length === 0) {

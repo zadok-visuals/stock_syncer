@@ -31,6 +31,10 @@ const CsvMappingModal = ({ file, mode = 'product', onCancel, onConfirm }) => {
     Papa.parse(file, {
       header: true,
       skipEmptyLines: true,
+      // The downloadable template puts '#' guidance lines above the header
+      // row. Without this, the first comment line is read as the header and
+      // the import cannot be mapped. PapaParse spells this option 'comments'.
+      comments: '#',
       complete: (results) => {
         if (results.meta.fields) {
           setHeaders(results.meta.fields);
