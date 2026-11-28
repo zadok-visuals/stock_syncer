@@ -32,17 +32,19 @@ const PayButton = ({ entityId, entityType, amount, email, name, onPaymentSuccess
             const res = await api.post('/payments/initiate', {
                 entityId,
                 entityType,
-                amount,
                 email: email || 'user@example.com',
                 name: name || 'User'
             });
 
             const tx_ref = res.data.tx_ref;
+            // The server derives the fee; charge exactly what it returns. Sending
+            // our own figure here would be rejected downstream as an underpayment.
+            const chargeAmount = parseFloat(res.data.amount);
 
             const config = {
                 public_key: publicKey,
                 tx_ref: tx_ref,
-                amount: parseFloat(amount),
+                amount: chargeAmount,
                 currency: 'NGN',
                 payment_options: 'card,mobilemoney,ussd',
                 customer: {
