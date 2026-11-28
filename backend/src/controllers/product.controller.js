@@ -30,14 +30,16 @@ exports.getProducts = async (req, res) => {
 };
 
 exports.addProduct = async (req, res) => {
+    let client;
     try {
+        client = await db.getClient();
         const { tenantId } = req.user;
         const { vendor_id, name, sku, category, unit, threshold } = req.body;
 
         // Start transaction
-        await db.query('BEGIN');
+        await client.query('BEGIN');
 
-        const productResult = await db.query(
+        const productResult = await client.query(
             'INSERT INTO products (tenant_id, vendor_id, name, sku, category, unit, threshold) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING product_id',
             [tenantId, vendor_id, name, sku, category, unit, threshold]
         );
@@ -45,27 +47,29 @@ exports.addProduct = async (req, res) => {
         const productId = productResult.rows[0].product_id;
 
         if (vendor_id) {
-            await db.query(
+            await client.query(
                 'INSERT INTO product_vendors (product_id, vendor_id, tenant_id) VALUES ($1, $2, $3)',
                 [productId, vendor_id, tenantId]
             );
         }
 
         // Create initial stock level of 0
-        await db.query(
+        await client.query(
             'INSERT INTO stock_levels (product_id, tenant_id, quantity, updated_by) VALUES ($1, $2, 0, $3)',
             [productId, tenantId, req.user.id]
         );
 
-        await db.query('COMMIT');
+        await client.query('COMMIT');
         
         billingController.recalculateVendorTiers(vendor_id).catch(console.error);
 
         res.status(201).json({ message: 'Product added successfully', productId });
     } catch (err) {
-        await db.query('ROLLBACK');
+        if (client) await client.query('ROLLBACK').catch(() => {});
         console.error(err);
         res.status(500).json({ error: 'Failed to add product' });
+    } finally {
+        if (client) client.release();
     }
 };
 
@@ -105,7 +109,9 @@ exports.editProduct = async (req, res) => {
 };
 
 exports.updateVendors = async (req, res) => {
+    let client;
     try {
+        client = await db.getClient();
         const { tenantId } = req.user;
         const { productId } = req.params;
         const { vendorIds } = req.body;
@@ -114,43 +120,47 @@ exports.updateVendors = async (req, res) => {
             return res.status(400).json({ error: 'vendorIds must be an array' });
         }
 
-        await db.query('BEGIN');
+        await client.query('BEGIN');
         
-        await db.query('DELETE FROM product_vendors WHERE product_id = $1 AND tenant_id = $2', [productId, tenantId]);
+        await client.query('DELETE FROM product_vendors WHERE product_id = $1 AND tenant_id = $2', [productId, tenantId]);
         
         for (const vId of vendorIds) {
-            await db.query('INSERT INTO product_vendors (product_id, vendor_id, tenant_id) VALUES ($1, $2, $3)', [productId, vId, tenantId]);
+            await client.query('INSERT INTO product_vendors (product_id, vendor_id, tenant_id) VALUES ($1, $2, $3)', [productId, vId, tenantId]);
             billingController.recalculateVendorTiers(vId).catch(console.error);
         }
 
-        await db.query('COMMIT');
+        await client.query('COMMIT');
         res.json({ message: 'Vendors updated successfully' });
     } catch (err) {
-        await db.query('ROLLBACK');
+        if (client) await client.query('ROLLBACK').catch(() => {});
         console.error(err);
         res.status(500).json({ error: 'Failed to update vendors' });
+    } finally {
+        if (client) client.release();
     }
 };
 
 const { queueAlertEmail } = require('../jobs/email.queue');
 
 exports.updateStock = async (req, res) => {
+    let client;
     try {
+        client = await db.getClient();
         const { tenantId, id: userId } = req.user;
         const { productId } = req.params;
         const { quantity } = req.body;
         const qty = parseInt(quantity, 10);
 
-        await db.query('BEGIN');
+        await client.query('BEGIN');
 
         // 1. Update stock level
-        await db.query(
+        await client.query(
             'UPDATE stock_levels SET quantity = $1, updated_by = $2, updated_at = CURRENT_TIMESTAMP WHERE product_id = $3 AND tenant_id = $4',
             [qty, userId, productId, tenantId]
         );
 
         // 2. Fetch product and vendor info to check threshold
-        const prodRes = await db.query(`
+        const prodRes = await client.query(`
             SELECT p.threshold, p.name as product_name, t.name as supermarket_name
             FROM products p
             JOIN tenants t ON p.tenant_id = t.tenant_id
@@ -163,7 +173,7 @@ exports.updateStock = async (req, res) => {
             // Check if alert condition met
             if (qty <= prod.threshold) {
                 // 3. Duplicate Suppression Check (last 24 hours unless it dropped to 0)
-                const dupCheck = await db.query(`
+                const dupCheck = await client.query(`
                     SELECT alert_id
                     FROM alerts 
                     WHERE product_id = $1 AND triggered_at > NOW() - INTERVAL '24 hours'
@@ -179,7 +189,7 @@ exports.updateStock = async (req, res) => {
                 }
 
                 if (shouldAlert) {
-                    const vendorsRes = await db.query(`
+                    const vendorsRes = await client.query(`
                         SELECT v.vendor_id, v.email as vendor_email
                         FROM product_vendors pv
                         JOIN vendors v ON pv.vendor_id = v.vendor_id
@@ -187,7 +197,7 @@ exports.updateStock = async (req, res) => {
                     `, [productId]);
 
                     for (const vendor of vendorsRes.rows) {
-                        await db.query(
+                        await client.query(
                             'INSERT INTO alerts (product_id, tenant_id, vendor_id, status) VALUES ($1, $2, $3, $4)',
                             [productId, tenantId, vendor.vendor_id, 'pending']
                         );
@@ -204,12 +214,14 @@ exports.updateStock = async (req, res) => {
             }
         }
 
-        await db.query('COMMIT');
+        await client.query('COMMIT');
         res.json({ message: 'Stock updated successfully' });
     } catch (err) {
-        await db.query('ROLLBACK');
+        if (client) await client.query('ROLLBACK').catch(() => {});
         console.error(err);
         res.status(500).json({ error: 'Failed to update stock' });
+    } finally {
+        if (client) client.release();
     }
 };
 
@@ -222,16 +234,21 @@ exports.bulkUpload = async (req, res) => {
         const { tenantId } = req.user;
         const csvData = req.file.buffer.toString('utf8');
         
-        parse(csvData, { columns: (headers) => headers.map(h => h.trim()), skip_empty_lines: true }, async (err, records) => {
+        // comment: '#' skips the guidance lines the downloadable template puts
+        // above the header row; without it csv-parse read the first comment as
+        // the header and threw "Invalid Record Length".
+        parse(csvData, { columns: (headers) => headers.map(h => h.trim()), skip_empty_lines: true, comment: '#' }, async (err, records) => {
             if (err) return res.status(400).json({ error: 'Failed to parse CSV' });
 
             if (records.length === 0) {
                 return res.status(400).json({ error: 'No valid products found in this file. Please check the format and try again.' });
             }
 
+            let client;
             try {
-                await db.query('BEGIN');
-                
+                client = await db.getClient();
+                await client.query('BEGIN');
+
                 let processedRows = 0;
                 let newCount = 0;
                 let updatedCount = 0;
@@ -279,7 +296,7 @@ exports.bulkUpload = async (req, res) => {
                     // Duplicate check (1. by SKU, 2. by Name)
                     let existingProduct = null;
                     if (rowSku) {
-                        const skuCheck = await db.query(
+                        const skuCheck = await client.query(
                             'SELECT product_id, name, sku, category, unit, threshold FROM products WHERE tenant_id = $1 AND LOWER(sku) = LOWER($2) AND active = TRUE',
                             [tenantId, rowSku]
                         );
@@ -289,7 +306,7 @@ exports.bulkUpload = async (req, res) => {
                     }
                     
                     if (!existingProduct) {
-                        const nameCheck = await db.query(
+                        const nameCheck = await client.query(
                             'SELECT product_id, name, sku, category, unit, threshold FROM products WHERE tenant_id = $1 AND LOWER(name) = LOWER($2) AND active = TRUE',
                             [tenantId, productName]
                         );
@@ -315,7 +332,7 @@ exports.bulkUpload = async (req, res) => {
                             newUnit !== existingProduct.unit ||
                             newThreshold !== existingProduct.threshold) {
                             
-                            await db.query(
+                            await client.query(
                                 `UPDATE products SET 
                                     name = $1, sku = $2, category = $3, unit = $4, threshold = $5
                                  WHERE product_id = $6 AND tenant_id = $7`,
@@ -327,7 +344,7 @@ exports.bulkUpload = async (req, res) => {
                         // Resolve vendor for re-upload and upsert product_vendors if vendor_name present
                         if (vendorName) {
                             let resolvedVendorId = null;
-                            const vendorCheck = await db.query(
+                            const vendorCheck = await client.query(
                                 `SELECT v.vendor_id, v.company_name 
                                  FROM vendors v 
                                  JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id 
@@ -345,12 +362,12 @@ exports.bulkUpload = async (req, res) => {
                                 if (newVendorMatch) {
                                     resolvedVendorId = newVendorMatch.vendor_id;
                                 } else {
-                                    const vendorRes = await db.query(
+                                    const vendorRes = await client.query(
                                         "INSERT INTO vendors (company_name, email, status, subscription_tier, trial_ends_at, license_expires_at) VALUES ($1, '', 'trial', 'starter', NOW() + INTERVAL '14 days', NOW() + INTERVAL '14 days') RETURNING vendor_id",
                                         [vendorName]
                                     );
                                     resolvedVendorId = vendorRes.rows[0].vendor_id;
-                                    await db.query(
+                                    await client.query(
                                         "INSERT INTO vendor_tenants (vendor_id, tenant_id, status) VALUES ($1, $2, 'pending_invite')",
                                         [resolvedVendorId, tenantId]
                                     );
@@ -359,22 +376,22 @@ exports.bulkUpload = async (req, res) => {
                             }
 
                             // Check if this product already has this vendor linked
-                            const pvCheck = await db.query(
+                            const pvCheck = await client.query(
                                 'SELECT 1 FROM product_vendors WHERE product_id = $1 AND vendor_id = $2 AND tenant_id = $3',
                                 [existingProdId, resolvedVendorId, tenantId]
                             );
                             if (pvCheck.rows.length === 0) {
                                 // Remove old vendor links for this product/tenant and insert the new one
-                                await db.query(
+                                await client.query(
                                     'DELETE FROM product_vendors WHERE product_id = $1 AND tenant_id = $2',
                                     [existingProdId, tenantId]
                                 );
-                                await db.query(
+                                await client.query(
                                     'INSERT INTO product_vendors (product_id, vendor_id, tenant_id) VALUES ($1, $2, $3)',
                                     [existingProdId, resolvedVendorId, tenantId]
                                 );
                                 // Also update the legacy vendor_id column on the product itself
-                                await db.query(
+                                await client.query(
                                     'UPDATE products SET vendor_id = $1 WHERE product_id = $2 AND tenant_id = $3',
                                     [resolvedVendorId, existingProdId, tenantId]
                                 );
@@ -390,7 +407,7 @@ exports.bulkUpload = async (req, res) => {
                             if (isNaN(uploadedQty)) {
                                 skippedRows.push(`Row ${i+1}: Stock value '${row.quantity}' could not be read as a number — ignored for stock check`);
                             } else if (uploadedQty >= 0) {
-                                const stockCheck = await db.query(
+                                const stockCheck = await client.query(
                                     'SELECT quantity FROM stock_levels WHERE product_id = $1 AND tenant_id = $2',
                                     [existingProdId, tenantId]
                                 );
@@ -419,7 +436,7 @@ exports.bulkUpload = async (req, res) => {
                     // Vendor check (Only for new products)
                     let vendorId = null;
                     if (vendorName) {
-                        const vendorCheck = await db.query(
+                        const vendorCheck = await client.query(
                             `SELECT v.vendor_id, v.company_name 
                              FROM vendors v 
                              JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id 
@@ -439,13 +456,13 @@ exports.bulkUpload = async (req, res) => {
                                 vendorId = newVendorMatch.vendor_id;
                             } else {
                                 // Create new vendor
-                                const vendorRes = await db.query(
+                                const vendorRes = await client.query(
                                     "INSERT INTO vendors (company_name, email, status, subscription_tier, trial_ends_at, license_expires_at) VALUES ($1, '', 'trial', 'starter', NOW() + INTERVAL '14 days', NOW() + INTERVAL '14 days') RETURNING vendor_id",
                                     [vendorName]
                                 );
                                 vendorId = vendorRes.rows[0].vendor_id;
                                 
-                                await db.query(
+                                await client.query(
                                     "INSERT INTO vendor_tenants (vendor_id, tenant_id, status) VALUES ($1, $2, 'pending_invite')",
                                     [vendorId, tenantId]
                                 );
@@ -460,13 +477,13 @@ exports.bulkUpload = async (req, res) => {
                     const cat = row.category?.trim() || null;
                     const unit = row.unit?.trim() || null;
                     
-                    const pRes = await db.query(
+                    const pRes = await client.query(
                         'INSERT INTO products (tenant_id, vendor_id, name, sku, category, unit, threshold) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING product_id',
                         [tenantId, vendorId, productName, rowSku, cat, unit, defaultThreshold]
                     );
 
                     if (vendorId) {
-                        await db.query(
+                        await client.query(
                             'INSERT INTO product_vendors (product_id, vendor_id, tenant_id) VALUES ($1, $2, $3)',
                             [pRes.rows[0].product_id, vendorId, tenantId]
                         );
@@ -485,7 +502,7 @@ exports.bulkUpload = async (req, res) => {
                         }
                     }
 
-                    await db.query(
+                    await client.query(
                         'INSERT INTO stock_levels (product_id, tenant_id, quantity, updated_by) VALUES ($1, $2, $3, $4)',
                         [pRes.rows[0].product_id, tenantId, initialQty, req.user.id]
                     );
@@ -499,7 +516,7 @@ exports.bulkUpload = async (req, res) => {
                     }
                 }
                 
-                await db.query('COMMIT');
+                await client.query('COMMIT');
                 
                 for (const vId of affectedVendorIds) {
                     billingController.recalculateVendorTiers(vId).catch(console.error);
@@ -519,9 +536,11 @@ exports.bulkUpload = async (req, res) => {
                     }
                 });
             } catch (innerErr) {
-                await db.query('ROLLBACK');
+                if (client) await client.query('ROLLBACK').catch(() => {});
                 console.error(innerErr);
                 res.status(500).json({ error: 'Database error during bulk upload' });
+            } finally {
+                if (client) client.release();
             }
         });
 
@@ -532,7 +551,9 @@ exports.bulkUpload = async (req, res) => {
 };
 
 exports.bulkResolveStock = async (req, res) => {
+    let client;
     try {
+        client = await db.getClient();
         const { tenantId, id: userId } = req.user;
         const { updates } = req.body; // Array of { product_id, quantity }
 
@@ -540,7 +561,7 @@ exports.bulkResolveStock = async (req, res) => {
             return res.status(400).json({ error: 'updates must be an array' });
         }
 
-        await db.query('BEGIN');
+        await client.query('BEGIN');
 
         for (const update of updates) {
             const qty = parseInt(update.quantity, 10);
@@ -549,13 +570,13 @@ exports.bulkResolveStock = async (req, res) => {
             if (isNaN(qty) || qty < 0) continue;
 
             // 1. Update stock level
-            await db.query(
+            await client.query(
                 'UPDATE stock_levels SET quantity = $1, updated_by = $2, updated_at = CURRENT_TIMESTAMP WHERE product_id = $3 AND tenant_id = $4',
                 [qty, userId, productId, tenantId]
             );
 
             // 2. Fetch product and vendor info to check threshold
-            const prodRes = await db.query(`
+            const prodRes = await client.query(`
                 SELECT p.threshold, p.name as product_name, t.name as supermarket_name
                 FROM products p
                 JOIN tenants t ON p.tenant_id = t.tenant_id
@@ -568,7 +589,7 @@ exports.bulkResolveStock = async (req, res) => {
                 // Check if alert condition met
                 if (qty <= prod.threshold) {
                     // 3. Duplicate Suppression Check (last 24 hours unless it dropped to 0)
-                    const dupCheck = await db.query(`
+                    const dupCheck = await client.query(`
                         SELECT alert_id
                         FROM alerts 
                         WHERE product_id = $1 AND triggered_at > NOW() - INTERVAL '24 hours'
@@ -584,7 +605,7 @@ exports.bulkResolveStock = async (req, res) => {
                     }
 
                     if (shouldAlert) {
-                        const vendorsRes = await db.query(`
+                        const vendorsRes = await client.query(`
                             SELECT v.vendor_id, v.email as vendor_email
                             FROM product_vendors pv
                             JOIN vendors v ON pv.vendor_id = v.vendor_id
@@ -592,7 +613,7 @@ exports.bulkResolveStock = async (req, res) => {
                         `, [productId]);
 
                         for (const vendor of vendorsRes.rows) {
-                            await db.query(
+                            await client.query(
                                 'INSERT INTO alerts (product_id, tenant_id, vendor_id, status) VALUES ($1, $2, $3, $4)',
                                 [productId, tenantId, vendor.vendor_id, 'pending']
                             );
@@ -610,11 +631,59 @@ exports.bulkResolveStock = async (req, res) => {
             }
         }
 
-        await db.query('COMMIT');
+        await client.query('COMMIT');
         res.json({ message: 'Stock updated successfully' });
     } catch (err) {
-        await db.query('ROLLBACK');
+        if (client) await client.query('ROLLBACK').catch(() => {});
         console.error(err);
         res.status(500).json({ error: 'Failed to update stock' });
+    } finally {
+        if (client) client.release();
+    }
+};
+
+/**
+ * GET /api/products/lookup?barcode=<sku>
+ *
+ * Backs the scan-to-print screen: a USB barcode scanner types the code and
+ * presses Enter, or the camera decodes one. Scoped to the caller's tenant.
+ *
+ * The store name and address travel with the response so the label and
+ * receipt can be rendered from a single round trip.
+ */
+exports.lookupByBarcode = async (req, res) => {
+    try {
+        const { tenantId } = req.user;
+        const barcode = String(req.query.barcode || '').trim();
+
+        if (!barcode) {
+            return res.status(400).json({ error: 'A barcode or SKU is required' });
+        }
+
+        const result = await db.query(
+            `SELECT p.name          AS item_name,
+                    p.sku,
+                    p.unit_price,
+                    p.category,
+                    p.unit,
+                    t.name          AS store_name,
+                    t.address       AS store_address
+             FROM products p
+             JOIN tenants t ON t.tenant_id = p.tenant_id
+             WHERE p.tenant_id = $1
+               AND LOWER(p.sku) = LOWER($2)
+               AND p.active = TRUE
+             LIMIT 1`,
+            [tenantId, barcode]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Product not found' });
+        }
+
+        res.json(result.rows[0]);
+    } catch (err) {
+        console.error('Barcode lookup failed:', err);
+        res.status(500).json({ error: 'Lookup failed' });
     }
 };

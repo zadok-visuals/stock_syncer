@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Ban, Gift } from 'lucide-react';
 import api from '../../utils/api';
 
@@ -57,7 +57,7 @@ const SuperAdminHome = () => {
       try {
         await api.put(`/super-admin/tenants/${tenantId}/deactivate`);
         fetchTenants();
-      } catch (err) {
+      } catch {
         alert('Failed to suspend');
       }
     }
@@ -68,7 +68,7 @@ const SuperAdminHome = () => {
       try {
         await api.put(`/super-admin/tenants/${tenantId}/activate`);
         fetchTenants();
-      } catch (err) {
+      } catch {
         alert('Failed to activate');
       }
     }
@@ -79,7 +79,7 @@ const SuperAdminHome = () => {
       await api.post(`/super-admin/tenants/${tenantId}/trial`);
       fetchTenants();
       alert('14-day free trial applied!');
-    } catch (err) {
+    } catch {
       alert('Failed to apply free trial');
     }
   };

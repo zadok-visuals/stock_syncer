@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { getVendors, addVendor, suspendVendor, resendVendorInvite, updateVendorEmail, bulkUploadVendorsCSV } from '../../utils/api';
 import { Plus, Ban, Mail, RefreshCw, Eye, Upload } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';

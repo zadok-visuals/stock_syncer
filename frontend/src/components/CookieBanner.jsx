@@ -1,15 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-const CookieBanner = () => {
-  const [isVisible, setIsVisible] = useState(false);
+const readConsent = () => {
+  try {
+    return localStorage.getItem('cookie_consent');
+  } catch {
+    // Private browsing / blocked storage: treat as not yet consented.
+    return null;
+  }
+};
 
-  useEffect(() => {
-    const consent = localStorage.getItem('cookie_consent');
-    if (!consent) {
-      setIsVisible(true);
-    }
-  }, []);
+const CookieBanner = () => {
+  // Derived from storage on first render rather than set inside an effect, so
+  // the banner does not flash in after paint.
+  const [isVisible, setIsVisible] = useState(() => !readConsent());
 
   const handleAccept = () => {
     localStorage.setItem('cookie_consent', 'accepted');

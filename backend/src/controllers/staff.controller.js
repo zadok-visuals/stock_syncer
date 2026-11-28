@@ -95,8 +95,13 @@ exports.resendInvite = async (req, res) => {
         const expiresAt = new Date();
         expiresAt.setHours(expiresAt.getHours() + 72);
 
-        // Invalidate old tokens
-        await db.query("UPDATE invitations SET used = TRUE WHERE email = $1 AND role = 'SUPERMARKET_STAFF'", [email]);
+        // Invalidate this tenant's old tokens for the address. Without the
+        // tenant_id filter this also burned pending invitations that other
+        // supermarkets had sent to the same person.
+        await db.query(
+            "UPDATE invitations SET used = TRUE WHERE email = $1 AND role = 'SUPERMARKET_STAFF' AND tenant_id = $2",
+            [email, tenantId]
+        );
 
         await db.query(
             'INSERT INTO invitations (token, email, role, tenant_id, expires_at) VALUES ($1, $2, $3, $4, $5)',

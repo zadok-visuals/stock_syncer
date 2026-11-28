@@ -1,4 +1,6 @@
 const db = require('../db/pool');
+const { addLicensePeriod } = require('../config/pricing');
+const { hasPaidForCurrentPeriod } = require('../services/subscription.service');
 
 exports.getStats = async (req, res) => {
     try {
@@ -98,7 +100,21 @@ exports.getBilling = async (req, res) => {
                         WHERE p.vendor_id = v.vendor_id AND p.tenant_id = vtt.tenant_id AND p.active = TRUE
                     ) p_count ON TRUE
                     WHERE vtt.vendor_id = v.vendor_id AND vtt.status = 'active'
-                ) as max_products_per_supermarket
+                ) as max_products_per_supermarket,
+                -- Per-supermarket product counts, counted exactly as
+                -- fn_calculate_vendor_fee counts them, so the UI can show why
+                -- the charged fee is what it is.
+                (
+                    SELECT json_agg(json_build_object('name', tt.name, 'product_count', p_count.c)
+                                    ORDER BY p_count.c DESC)
+                    FROM vendor_tenants vtt
+                    JOIN tenants tt ON tt.tenant_id = vtt.tenant_id
+                    LEFT JOIN LATERAL (
+                        SELECT COUNT(*) as c FROM products p
+                        WHERE p.vendor_id = v.vendor_id AND p.tenant_id = vtt.tenant_id AND p.active = TRUE
+                    ) p_count ON TRUE
+                    WHERE vtt.vendor_id = v.vendor_id AND vtt.status = 'active'
+                ) as per_supermarket
             FROM vendors v
             LEFT JOIN vendor_tenants vt ON v.vendor_id = vt.vendor_id AND vt.status = 'active'
             WHERE v.vendor_id = $1
@@ -106,6 +122,12 @@ exports.getBilling = async (req, res) => {
         `;
         const result = await db.query(query, [vendorId]);
         const vendorData = result.rows[0];
+
+        // GROUP BY on a missing vendor returns no rows at all, so every field
+        // access below used to throw a TypeError and surface as a 500.
+        if (!vendorData) {
+            return res.status(404).json({ message: 'Billing record not found' });
+        }
 
         let displayTier = 'BASIC';
         if (vendorData.tier_override && vendorData.subscription_tier) {
@@ -117,9 +139,25 @@ exports.getBilling = async (req, res) => {
             else displayTier = 'BASIC';
         }
 
+        // The fee is the SUM of a per-supermarket band, while the tier badge can
+        // only show one band. Returning the breakdown lets the UI reconcile the
+        // two: three BASIC connections cost 3 x 1500, not 1500.
+        const bandFor = (count) => {
+            if (count >= 11) return { tier: 'PREMIUM', monthly: 4500 };
+            if (count >= 6) return { tier: 'STANDARD', monthly: 2500 };
+            if (count >= 1) return { tier: 'BASIC', monthly: 1500 };
+            return { tier: 'NONE', monthly: 0 };
+        };
+        const tierBreakdown = (vendorData.per_supermarket || []).map((r) => {
+            const count = parseInt(r.product_count, 10) || 0;
+            const band = bandFor(count);
+            return { name: r.name, productCount: count, tier: band.tier, monthly: band.monthly };
+        });
+
         res.json({
             connectedSupermarkets: parseInt(vendorData.connected_supermarkets, 10),
             totalProducts: parseInt(vendorData.total_products, 10),
+            tierBreakdown,
             subscription: {
                 tier: displayTier,
                 amount: vendorData.monthly_fee,
@@ -188,11 +226,27 @@ exports.updateBillingCycle = async (req, res) => {
             });
         }
 
-        // No active plan — apply immediately
+        // No active plan — a switch may be applied immediately, but only for
+        // accounts entitled to one. Extending license_expires_at here used to
+        // be unconditional, and this route is deliberately exempt from
+        // requireActiveSubscription, so an expired vendor could grant
+        // themselves a free 30- or 365-day renewal by toggling the cycle.
+        const isTrial = vendor.status === 'trial';
+        const hasPaid = isTrial
+            ? false
+            : await hasPaidForCurrentPeriod('vendor', vendorId, currentCycle);
+
+        if (!isTrial && !hasPaid) {
+            return res.status(402).json({
+                message: 'An active subscription is required.',
+                error: 'An active subscription is required.',
+                code: 'SUBSCRIPTION_REQUIRED'
+            });
+        }
+
         await db.query('UPDATE vendors SET billing_cycle = $1 WHERE vendor_id = $2', [billing_cycle, vendorId]);
 
-        const expiryDate = new Date();
-        expiryDate.setDate(expiryDate.getDate() + (billing_cycle === 'yearly' ? 365 : 30));
+        const expiryDate = addLicensePeriod(billing_cycle);
 
         await db.query(`
             UPDATE vendors

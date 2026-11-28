@@ -2,6 +2,7 @@ const cron = require('node-cron');
 const db = require('../db/pool');
 const { queueDigestEmail } = require('./email.queue');
 const { sendLicenseReminderEmail } = require('../services/email.service');
+const { normaliseCycle, addLicensePeriod, VENDOR_YEARLY_MULTIPLIER } = require('../config/pricing');
 
 // ─── 1. Daily Alert Digest — 8:00 AM WAT (07:00 UTC) ────────────────────────
 cron.schedule('0 7 * * *', async () => {
@@ -66,6 +67,49 @@ const alreadySentRecently = async (email, emailType, withinHours = 47) => {
 
 const { sendAutoRenewWarningEmail, sendAutoRenewReceiptEmail, sendAutoRenewFailedEmail, sendPlanSwitchAppliedEmail } = require('../services/email.service');
 const axios = require('axios');
+
+/**
+ * Record an auto-renew charge attempt before it is made, so a crash or a
+ * never-resolving 3DS charge still leaves a trace. Auto-renew charges were
+ * previously invisible to the transactions table entirely.
+ */
+const openChargeAttempt = async (entityType, entityId, amount, txRef) => {
+    try {
+        await db.query(
+            `INSERT INTO transactions (tx_ref, entity_type, entity_id, amount, status, payment_type)
+             VALUES ($1, $2, $3, $4, 'pending', 'auto_renew')`,
+            [txRef, entityType, entityId, amount]
+        );
+    } catch (err) {
+        console.error(`[Cron] Failed to open transaction record ${txRef}:`, err.message);
+    }
+};
+
+/** Close out a charge attempt with the status Flutterwave actually reported. */
+const closeChargeAttempt = async (txRef, status, flwRef = null) => {
+    try {
+        await db.query(
+            `UPDATE transactions
+             SET status = $1, flw_ref = $2, updated_at = CURRENT_TIMESTAMP
+             WHERE tx_ref = $3`,
+            [status, flwRef ? String(flwRef) : null, txRef]
+        );
+    } catch (err) {
+        console.error(`[Cron] Failed to close transaction record ${txRef}:`, err.message);
+    }
+};
+
+/**
+ * Read the real transaction status out of a tokenised-charge response.
+ *
+ * chargeRes.data.status is the API envelope ('success' merely means the call
+ * was accepted). The transaction's own status lives at data.data.status and is
+ * 'successful', 'pending' (3DS required) or 'failed' (declined).
+ */
+const chargeOutcome = (chargeRes) => ({
+    status: chargeRes?.data?.data?.status || 'unknown',
+    flwRef: chargeRes?.data?.data?.id || null,
+});
 
 const licenseExpiryCheck = async () => {
     console.log('[Cron] Running license expiry check...');
@@ -134,6 +178,9 @@ const licenseExpiryCheck = async () => {
 
                 // 2. Auto-Renewal Execution
                 if (row.auto_renew_enabled && row.flw_card_token && (daysRemaining === 1 || daysRemaining === 0)) {
+                    const txRef = `tx-tenant-${row.tenant_id}-ar-${Date.now()}`;
+                    await openChargeAttempt('tenant', row.tenant_id, feeToUse, txRef);
+
                     // Try to charge
                     try {
                         const chargeRes = await axios.post('https://api.flutterwave.com/v3/tokenized-charges', {
@@ -141,23 +188,26 @@ const licenseExpiryCheck = async () => {
                             currency: 'NGN',
                             amount: feeToUse,
                             email: row.email,
-                            tx_ref: `tx-tenant-${row.tenant_id}-ar-${Date.now()}`
+                            tx_ref: txRef
                         }, {
                             headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}` }
                         });
 
-                        if (chargeRes.data.status === 'success') {
-                            const newExpiry = new Date();
-                            newExpiry.setDate(newExpiry.getDate() + (cycleToUse === 'yearly' ? 365 : 30));
-                            
+                        const { status: chargeStatus, flwRef } = chargeOutcome(chargeRes);
+
+                        if (chargeStatus === 'successful') {
+                            await closeChargeAttempt(txRef, 'successful', flwRef);
+
+                            const newExpiry = addLicensePeriod(cycleToUse);
+
                             await db.query(`
-                                UPDATE tenants 
+                                UPDATE tenants
                                 SET last_payment_date = $1, next_billing_date = $2, license_expires_at = $3,
                                     billing_cycle = $4, monthly_fee = $5, pending_billing_cycle = NULL,
                                     last_auto_renew_status = 'success', subscription_status = 'active'
                                 WHERE tenant_id = $6
                             `, [now, newExpiry, newExpiry, cycleToUse, feeToUse, row.tenant_id]);
-                            
+
                             accountsUpdated++;
 
                             if (row.pending_billing_cycle) {
@@ -168,8 +218,29 @@ const licenseExpiryCheck = async () => {
                             emailsSent++;
                             continue; // Successfully renewed, skip standard expiry
                         }
+
+                        // Not successful: the licence is NOT extended.
+                        console.error(
+                            `[Cron] Tenant ${row.tenant_id} auto-renew not completed: ` +
+                            `transaction status '${chargeStatus}' for ${feeToUse} (tx_ref=${txRef}, flw_ref=${flwRef})`
+                        );
+                        await closeChargeAttempt(txRef, chargeStatus === 'pending' ? 'pending' : 'failed', flwRef);
+
+                        if (chargeStatus === 'pending') {
+                            // 3DS or similar is outstanding; it may still settle via
+                            // the webhook. Leave auto-renew on, say nothing yet, and
+                            // let the standard reminders run.
+                            await db.query("UPDATE tenants SET last_auto_renew_status = 'pending' WHERE tenant_id = $1", [row.tenant_id]);
+                        } else {
+                            await db.query("UPDATE tenants SET auto_renew_enabled = FALSE, last_auto_renew_status = 'failed' WHERE tenant_id = $1", [row.tenant_id]);
+                            await sendAutoRenewFailedEmail(row.email, row.admin_name || row.name, feeToUse, row.card_last_four);
+                            emailsSent++;
+                            accountsUpdated++;
+                        }
+                        row.auto_renew_enabled = false; // So it falls through to manual expiry
                     } catch (chargeErr) {
-                        console.error('[Cron] Tenant auto-renew failed:', chargeErr.response?.data || chargeErr.message);
+                        console.error(`[Cron] Tenant ${row.tenant_id} auto-renew request failed:`, chargeErr.response?.data || chargeErr.message);
+                        await closeChargeAttempt(txRef, 'failed');
                         await db.query("UPDATE tenants SET auto_renew_enabled = FALSE, last_auto_renew_status = 'failed' WHERE tenant_id = $1", [row.tenant_id]);
                         await sendAutoRenewFailedEmail(row.email, row.admin_name || row.name, feeToUse, row.card_last_four);
                         emailsSent++;
@@ -226,6 +297,9 @@ const licenseExpiryCheck = async () => {
         `);
 
         for (const row of vendorsRes.rows) {
+            // CSV-autocreated vendors are inserted with email = '', which passes
+            // the query's IS NOT NULL filter and then fails at the provider.
+            if (!row.email || !String(row.email).trim()) continue;
             accountsChecked++;
             const now = new Date();
             const isTrial = row.status === 'trial';
@@ -254,14 +328,24 @@ const licenseExpiryCheck = async () => {
                 }
             } else {
                 const cycleToUse = row.pending_billing_cycle || row.billing_cycle || 'monthly';
-                // Vendors fee requires fn_calculate_vendor_fee, but for cron auto-charge, we can use their stored monthly_fee 
-                // OR calculate it if cycle switched. Actually, we should probably fetch it using a subquery.
-                // However, monthly_fee is stored correctly. If it switches to yearly, it's monthly_fee_auto * 10 or similar? 
-                // The vendor fee is dynamically calculated based on connections. 
-                // Let's get the exact amount to charge:
+
+                // fn_calculate_vendor_fee reads vendors.billing_cycle itself, so it
+                // already returns the yearly figure for a vendor on a yearly cycle
+                // (15000/25000/45000 rather than 1500/2500/4500).
                 let feeToUseRes = await db.query('SELECT fn_calculate_vendor_fee($1) as fee', [row.vendor_id]);
                 let feeToUse = parseFloat(feeToUseRes.rows[0].fee);
-                if (cycleToUse === 'yearly') feeToUse = feeToUse * 10; // Vendor yearly is 10x monthly
+
+                // The figure above is denominated in the vendor's STORED cycle.
+                // Convert only when the cycle we are about to charge for differs,
+                // which happens while a vendor is mid-switch (pending_billing_cycle
+                // set but not yet applied). Multiplying unconditionally charged
+                // every established yearly vendor ten times over.
+                const storedCycle = normaliseCycle(row.billing_cycle);
+                if (cycleToUse === 'yearly' && storedCycle === 'monthly') {
+                    feeToUse = feeToUse * VENDOR_YEARLY_MULTIPLIER;
+                } else if (cycleToUse === 'monthly' && storedCycle === 'yearly') {
+                    feeToUse = feeToUse / VENDOR_YEARLY_MULTIPLIER;
+                }
 
                 // 1. Auto-Renew Warning
                 if (row.auto_renew_enabled && daysRemaining === 3 && row.flw_card_token) {
@@ -274,29 +358,35 @@ const licenseExpiryCheck = async () => {
 
                 // 2. Auto-Renewal Execution
                 if (row.auto_renew_enabled && row.flw_card_token && (daysRemaining === 1 || daysRemaining === 0)) {
+                    const txRef = `tx-vendor-${row.vendor_id}-ar-${Date.now()}`;
+                    await openChargeAttempt('vendor', row.vendor_id, feeToUse, txRef);
+
                     try {
                         const chargeRes = await axios.post('https://api.flutterwave.com/v3/tokenized-charges', {
                             token: row.flw_card_token,
                             currency: 'NGN',
                             amount: feeToUse,
                             email: row.email,
-                            tx_ref: `tx-vendor-${row.vendor_id}-ar-${Date.now()}`
+                            tx_ref: txRef
                         }, {
                             headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}` }
                         });
 
-                        if (chargeRes.data.status === 'success') {
-                            const newExpiry = new Date();
-                            newExpiry.setDate(newExpiry.getDate() + (cycleToUse === 'yearly' ? 365 : 30));
-                            
+                        const { status: chargeStatus, flwRef } = chargeOutcome(chargeRes);
+
+                        if (chargeStatus === 'successful') {
+                            await closeChargeAttempt(txRef, 'successful', flwRef);
+
+                            const newExpiry = addLicensePeriod(cycleToUse);
+
                             await db.query(`
-                                UPDATE vendors 
+                                UPDATE vendors
                                 SET last_payment_date = $1, next_billing_date = $2, license_expires_at = $3,
                                     billing_cycle = $4, pending_billing_cycle = NULL,
                                     last_auto_renew_status = 'success', status = 'active'
                                 WHERE vendor_id = $5
                             `, [now, newExpiry, newExpiry, cycleToUse, row.vendor_id]);
-                            
+
                             // Re-sync monthly fee based on the newly applied cycle
                             await db.query('UPDATE vendors SET monthly_fee = fn_calculate_vendor_fee(vendor_id) WHERE vendor_id = $1', [row.vendor_id]);
 
@@ -310,8 +400,26 @@ const licenseExpiryCheck = async () => {
                             emailsSent++;
                             continue;
                         }
+
+                        // Not successful: the licence is NOT extended.
+                        console.error(
+                            `[Cron] Vendor ${row.vendor_id} auto-renew not completed: ` +
+                            `transaction status '${chargeStatus}' for ${feeToUse} (tx_ref=${txRef}, flw_ref=${flwRef})`
+                        );
+                        await closeChargeAttempt(txRef, chargeStatus === 'pending' ? 'pending' : 'failed', flwRef);
+
+                        if (chargeStatus === 'pending') {
+                            await db.query("UPDATE vendors SET last_auto_renew_status = 'pending' WHERE vendor_id = $1", [row.vendor_id]);
+                        } else {
+                            await db.query("UPDATE vendors SET auto_renew_enabled = FALSE, last_auto_renew_status = 'failed' WHERE vendor_id = $1", [row.vendor_id]);
+                            await sendAutoRenewFailedEmail(row.email, row.company_name, feeToUse, row.card_last_four);
+                            emailsSent++;
+                            accountsUpdated++;
+                        }
+                        row.auto_renew_enabled = false;
                     } catch (chargeErr) {
-                        console.error('[Cron] Vendor auto-renew failed:', chargeErr.response?.data || chargeErr.message);
+                        console.error(`[Cron] Vendor ${row.vendor_id} auto-renew request failed:`, chargeErr.response?.data || chargeErr.message);
+                        await closeChargeAttempt(txRef, 'failed');
                         await db.query("UPDATE vendors SET auto_renew_enabled = FALSE, last_auto_renew_status = 'failed' WHERE vendor_id = $1", [row.vendor_id]);
                         await sendAutoRenewFailedEmail(row.email, row.company_name, feeToUse, row.card_last_four);
                         emailsSent++;

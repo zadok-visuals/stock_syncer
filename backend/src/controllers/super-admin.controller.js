@@ -19,13 +19,15 @@ exports.getTenants = async (req, res) => {
 };
 
 exports.createTenant = async (req, res) => {
+    let client;
     try {
+        client = await db.getClient();
         const { name, address, admin_name, admin_email } = req.body;
 
-        await db.query('BEGIN');
+        await client.query('BEGIN');
 
         // Create tenant
-        const tRes = await db.query(
+        const tRes = await client.query(
             "INSERT INTO tenants (name, address, subscription_status, trial_ends_at, license_expires_at) VALUES ($1, $2, 'trial', NOW() + INTERVAL '14 days', NOW() + INTERVAL '14 days') RETURNING tenant_id",
             [name, address]
         );
@@ -38,7 +40,7 @@ exports.createTenant = async (req, res) => {
         const expiresAt = new Date();
         expiresAt.setHours(expiresAt.getHours() + 72);
 
-        await db.query(
+        await client.query(
             'INSERT INTO invitations (token, email, role, tenant_id, expires_at, name) VALUES ($1, $2, $3, $4, $5, $6)',
             [token, admin_email, 'SUPERMARKET_ADMIN', tenantId, expiresAt, admin_name]
         );
@@ -46,12 +48,14 @@ exports.createTenant = async (req, res) => {
         // Send real email via Resend
         await queueInvitationEmail(admin_email, 'SUPERMARKET_ADMIN', token, name);
 
-        await db.query('COMMIT');
+        await client.query('COMMIT');
         res.status(201).json({ message: 'Tenant created and invited successfully' });
     } catch (err) {
-        await db.query('ROLLBACK');
+        if (client) await client.query('ROLLBACK').catch(() => {});
         console.error(err);
         res.status(500).json({ error: 'Failed to create tenant' });
+    } finally {
+        if (client) client.release();
     }
 };
 
@@ -109,25 +113,34 @@ exports.applyFreeTrial = async (req, res) => {
         const { tenantId } = req.params;
         
         // 14 day trial
-        const nextMonth = new Date();
-        nextMonth.setDate(nextMonth.getDate() + 14);
+        const trialEnds = new Date();
+        trialEnds.setDate(trialEnds.getDate() + 14);
 
-        await db.query(`
-            INSERT INTO subscriptions (entity_type, entity_id, tier, amount, billing_date, status) 
-            VALUES ('tenant', $1, 'free', 0.00, $2, 'active')
-            ON CONFLICT (sub_id) DO UPDATE SET billing_date = $2, tier = 'free'
-        `, [tenantId, nextMonth]); // ON CONFLICT isn't fully accurate here unless we do ON CONFLICT ON entity_id but we don't have a unique constraint. 
-        // Better way: Delete existing and insert new
-        
+        // Replace any existing subscription row for this tenant. The previous
+        // version inserted a row, deleted every row for the tenant (including
+        // the one it had just written), then inserted again — three statements
+        // to achieve one.
         await db.query("DELETE FROM subscriptions WHERE entity_type = 'tenant' AND entity_id = $1", [tenantId]);
         await db.query(
             "INSERT INTO subscriptions (entity_type, entity_id, tier, amount, billing_date, status) VALUES ('tenant', $1, 'free', 0.00, $2, 'active')",
-            [tenantId, nextMonth]
+            [tenantId, trialEnds]
         );
 
-        await db.query("UPDATE tenants SET subscription_status = 'active' WHERE tenant_id = $1", [tenantId]);
+        // Set the trial status AND its end dates. Previously only
+        // subscription_status was written, leaving trial_ends_at and
+        // license_expires_at NULL — and the nightly job selects only tenants
+        // where one of those is non-null, so a "14-day trial" was never
+        // checked again and became permanent free access.
+        await db.query(
+            `UPDATE tenants
+             SET subscription_status = 'trial',
+                 trial_ends_at       = $1,
+                 license_expires_at  = $1
+             WHERE tenant_id = $2`,
+            [trialEnds, tenantId]
+        );
 
-        res.json({ message: '14-day Free trial applied successfully' });
+        res.json({ message: '14-day Free trial applied successfully', trial_ends_at: trialEnds });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to apply free trial' });

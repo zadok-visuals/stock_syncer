@@ -63,7 +63,20 @@ ALTER TABLE vendors
 -- ───────────────────────────────────────────
 
 ALTER TABLE products
-    ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE;
+    ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE,
+    -- Retail price per unit. Needed by the scan-to-print price label and by
+    -- the smart import pipeline's unit_price field.
+    ADD COLUMN IF NOT EXISTS unit_price DECIMAL(12,2);
+
+-- products.vendor_id was NOT NULL, but it is the legacy single-vendor column:
+-- the real relationship lives in product_vendors, and the Product Matching
+-- screen exists precisely to assign vendors AFTER products are created. With
+-- the constraint in place, addProduct and bulkUpload both failed with a 500
+-- whenever no vendor was supplied, and the smart import — whose field list has
+-- no vendor at all — could not insert anything.
+-- To reverse: UPDATE products SET vendor_id = <some vendor> WHERE vendor_id IS NULL;
+--             ALTER TABLE products ALTER COLUMN vendor_id SET NOT NULL;
+ALTER TABLE products ALTER COLUMN vendor_id DROP NOT NULL;
 
 -- ───────────────────────────────────────────
 -- BILLING FUNCTIONS
@@ -172,6 +185,11 @@ CREATE TABLE IF NOT EXISTS invitations (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS email_unsubscribes (
+    email VARCHAR(255) PRIMARY KEY,
+    unsubscribed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS email_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     recipient_email VARCHAR(255) NOT NULL,
@@ -189,6 +207,38 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     billing_date TIMESTAMP WITH TIME ZONE,
     status account_status DEFAULT 'active'
+);
+
+-- ───────────────────────────────────────────
+-- SAVED COLUMN MAPPINGS FOR THE SMART IMPORT
+-- ───────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS import_templates (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    column_map JSONB NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_import_templates_tenant
+        FOREIGN KEY (tenant_id) REFERENCES tenants (tenant_id) ON DELETE CASCADE,
+    CONSTRAINT uq_import_templates_tenant_name UNIQUE (tenant_id, name)
+);
+
+CREATE INDEX IF NOT EXISTS idx_import_templates_tenant ON import_templates (tenant_id);
+
+-- ───────────────────────────────────────────
+-- JOB RUN LOGS (created at runtime by create_logs_table.js)
+-- ───────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS job_run_logs (
+    id SERIAL PRIMARY KEY,
+    job_name VARCHAR(100) NOT NULL,
+    ran_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    accounts_checked INT DEFAULT 0,
+    accounts_updated INT DEFAULT 0,
+    emails_sent INT DEFAULT 0,
+    status VARCHAR(20) NOT NULL,
+    error_message TEXT
 );
 
 -- ───────────────────────────────────────────

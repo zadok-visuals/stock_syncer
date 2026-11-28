@@ -1,17 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { API_URL } from '../utils/api';
 import PasswordInput from '../components/PasswordInput';
-import Footer from '../components/Footer';
 
 const AcceptInvite = () => {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
   const navigate = useNavigate();
 
-  const [loading, setLoading] = useState(true);
+  // Derived at first render: with no token there is nothing to verify, so the
+  // error is known immediately and loading never starts.
+  const [loading, setLoading] = useState(() => !!token);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => (token ? '' : 'Invalid or missing invitation token.'));
   const [inviteData, setInviteData] = useState(null);
 
   const [name, setName] = useState('');
@@ -19,11 +20,8 @@ const AcceptInvite = () => {
   const [termsAccepted, setTermsAccepted] = useState(false);
 
   useEffect(() => {
-    if (!token) {
-      setError('Invalid or missing invitation token.');
-      setLoading(false);
-      return;
-    }
+    // A missing token needs no request; the initial state already reflects it.
+    if (!token) return;
 
     const verifyToken = async () => {
       try {

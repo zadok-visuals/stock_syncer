@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import api from '../../utils/api';
 import { RefreshCw } from 'lucide-react';
 
@@ -26,7 +26,7 @@ const VendorAlerts = () => {
     try {
       await api.put(`/vendor-portal/alerts/${alertId}`, { status });
       fetchAlerts();
-    } catch (err) {
+    } catch {
       alert('Failed to update alert');
     }
   };

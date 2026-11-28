@@ -26,7 +26,7 @@ const VendorBilling = () => {
 
   if (!billing) return <div style={{ padding: '2rem', textAlign: 'center' }}><span className="spinner"></span> Loading Billing Data...</div>;
 
-  const { connectedSupermarkets, totalProducts, subscription } = billing;
+  const { connectedSupermarkets, totalProducts, subscription, tierBreakdown = [] } = billing;
   const tierKey = subscription?.tier?.toUpperCase() || 'BASIC';
   const pricing = TIER_PRICING[tierKey] || TIER_PRICING.BASIC;
   const cycle = subscription?.billing_cycle || 'monthly';
@@ -126,6 +126,32 @@ const VendorBilling = () => {
             <CreditCard size={32} />
           </div>
         </div>
+
+        {/* The charged fee is the sum of a band per connected supermarket, so a
+            single tier label cannot explain it on its own. */}
+        {!subscription?.is_override && tierBreakdown.length > 1 && (
+          <div style={{ marginBottom: '2rem', padding: '1rem', background: 'var(--bg, #f9fafb)', borderRadius: '8px' }}>
+            <div style={{ fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.5rem' }}>
+              How your fee is calculated
+            </div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.75rem' }}>
+              You are billed one band per connected supermarket, based on how many
+              active products you supply to each.
+            </div>
+            {tierBreakdown.map((b) => (
+              <div key={b.name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', padding: '0.25rem 0' }}>
+                <span>{b.name} — {b.productCount} product{b.productCount === 1 ? '' : 's'} ({b.tier.toLowerCase()})</span>
+                <span style={{ fontWeight: 600 }}>
+                  ₦{(cycle === 'yearly' ? b.monthly * 10 : b.monthly).toLocaleString()}
+                </span>
+              </div>
+            ))}
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', fontWeight: 700, borderTop: '1px solid #e5e7eb', marginTop: '0.5rem', paddingTop: '0.5rem' }}>
+              <span>Total</span>
+              <span>₦{parseFloat(subscription.amount || 0).toLocaleString()}</span>
+            </div>
+          </div>
+        )}
 
         {/* Billing Cycle Toggle */}
         {!subscription?.is_override && (

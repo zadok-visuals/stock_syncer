@@ -1,4 +1,4 @@
-import React, { useContext } from 'react';
+import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { Link } from 'react-router-dom';
 
@@ -19,9 +19,9 @@ const LockedScreen = ({ reason }) => {
 
   const isSuspended = lockReason === 'suspended';
 
-  let title = '';
-  let message = '';
-  let expiryDateStr = '';
+  let title;
+  let message;
+  let expiryDateStr;
   let showRenewButton = false;
   let iconColor = '#dc2626';
 

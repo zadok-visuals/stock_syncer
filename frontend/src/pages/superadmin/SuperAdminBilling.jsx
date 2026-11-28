@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { CreditCard, Users, Store, AlertTriangle, Play, Pause, DollarSign, Calendar, Gift, RefreshCw, Check, X, Clock } from 'lucide-react';
+import { useEffect, useState, useCallback } from 'react';
+import { Users, Store, AlertTriangle, DollarSign, Gift, RefreshCw, Check, X, Clock } from 'lucide-react';
 import api from '../../utils/api';
 
 const SuperAdminBilling = () => {
@@ -80,7 +80,7 @@ const SuperAdminBilling = () => {
       const res = await api.post(`/super-admin/billing/${type}s/${id}/pay`);
       fetchBilling();
       showToast('Marked as paid' + (res.data.license_expires_at ? ` · License extended to ${new Date(res.data.license_expires_at).toLocaleDateString()}` : ''));
-    } catch (err) {
+    } catch {
       showToast('Failed to mark as paid', 'error');
     }
   };
@@ -94,7 +94,7 @@ const SuperAdminBilling = () => {
       await api.post(`/super-admin/billing/${type}s/${id}/trial`, { trialEndDate: endDate.toISOString() });
       fetchBilling();
       showToast(`Trial applied until ${endDate.toLocaleDateString()}`);
-    } catch (err) {
+    } catch {
       showToast('Failed to apply trial', 'error');
     }
   };
@@ -104,7 +104,7 @@ const SuperAdminBilling = () => {
       await api.post(`/super-admin/billing/vendors/${vendorId}/tier`, { tier: '', fee: 0, note: '' });
       fetchBilling();
       showToast('Reset to auto-billing');
-    } catch (err) {
+    } catch {
       showToast('Failed to clear override', 'error');
     }
   };
@@ -163,7 +163,7 @@ const SuperAdminBilling = () => {
       showToast('Saved');
       cancelEdit();
       fetchBilling();
-    } catch (err) {
+    } catch {
       showToast('Failed to save', 'error');
     }
   };

@@ -1,6 +1,6 @@
-import React, { useContext } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider, AuthContext } from './context/AuthContext';
+import { useContext } from 'react';
+import { Routes, Route, Navigate } from 'react-router-dom';
+import { AuthContext } from './context/AuthContext';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
@@ -16,6 +16,7 @@ import ProductMatching from './pages/admin/ProductMatching';
 
 // Staff Pages
 import StockUpdate from './pages/staff/StockUpdate';
+import ScanToPrint from './pages/staff/ScanToPrint';
 
 // Vendor Pages
 import VendorHome from './pages/vendor/VendorHome';
@@ -32,14 +33,12 @@ import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
 import Contact from './pages/Contact';
 import AcceptInvite from './pages/AcceptInvite';
+import Unauthorized from './pages/Unauthorized';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
+import Unsubscribe from './pages/Unsubscribe';
 import CookieBanner from './components/CookieBanner';
-
-const ProtectedRoute = ({ children, allowedRoles }) => {
-  const { user } = useContext(AuthContext);
-  if (!user) return <Navigate to="/login" />;
-  if (allowedRoles && !allowedRoles.includes(user.role)) return <Navigate to="/dashboard" />;
-  return children;
-};
+import ProtectedRoute from './components/ProtectedRoute';
 
 const DashboardRouter = () => {
   const { user } = useContext(AuthContext);
@@ -55,6 +54,7 @@ const DashboardRouter = () => {
         <Route path="alerts" element={<AlertCentre />} />
         <Route path="billing" element={<AdminBilling />} />
         <Route path="product-matching" element={<ProductMatching />} />
+        <Route path="print-labels" element={<ScanToPrint />} />
       </Routes>
     );
   }
@@ -63,6 +63,7 @@ const DashboardRouter = () => {
     return (
       <Routes>
         <Route path="/" element={<StockUpdate />} />
+        <Route path="print-labels" element={<ScanToPrint />} />
       </Routes>
     );
   }
@@ -91,7 +92,20 @@ const DashboardRouter = () => {
 };
 
 function App() {
-  const { user } = useContext(AuthContext);
+  const { user, loading } = useContext(AuthContext);
+
+  // While the session is being restored from the stored token, `user` is still
+  // null. Rendering the unauthenticated tree here used to redirect to /login
+  // and then, once the profile resolved, bounce to /dashboard — so every
+  // refresh flashed the login page and lost the page you were on.
+  if (loading) {
+    return (
+      <div className="app-loading">
+        <div className="app-loading-spinner" />
+        <span>Loading…</span>
+      </div>
+    );
+  }
 
   if (!user) {
     return (
@@ -102,6 +116,9 @@ function App() {
           <Route path="/register" element={<Register />} />
           <Route path="/superadmin-setup" element={<SuperAdminSetup />} />
           <Route path="/accept-invite" element={<AcceptInvite />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/unsubscribe" element={<Unsubscribe />} />
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/terms-of-service" element={<TermsOfService />} />
           <Route path="/contact" element={<Contact />} />
@@ -130,7 +147,10 @@ function App() {
         <Route path="/privacy-policy" element={<PrivacyPolicy />} />
         <Route path="/terms-of-service" element={<TermsOfService />} />
         <Route path="/contact" element={<Contact />} />
-        
+        <Route path="/unauthorized" element={<Unauthorized />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/unsubscribe" element={<Unsubscribe />} />
+
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>

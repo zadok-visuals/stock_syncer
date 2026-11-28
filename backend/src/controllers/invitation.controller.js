@@ -25,7 +25,9 @@ exports.verifyToken = async (req, res) => {
 };
 
 exports.acceptInvite = async (req, res) => {
+    let client;
     try {
+        client = await db.getClient();
         const { token, name, password, termsAccepted, termsVersion } = req.body;
         
         if (!termsAccepted) {
@@ -37,10 +39,10 @@ exports.acceptInvite = async (req, res) => {
             return res.status(400).json({ error: 'Password must be at least 8 characters long, contain mixed case and at least one number.' });
         }
 
-        await db.query('BEGIN');
+        await client.query('BEGIN');
 
         // Verify token again
-        const result = await db.query(
+        const result = await client.query(
             "SELECT * FROM invitations WHERE token = $1 FOR UPDATE",
             [token]
         );
@@ -54,24 +56,24 @@ exports.acceptInvite = async (req, res) => {
 
         let vendorId = null;
         if (invite.role === 'VENDOR') {
-            const vendorResult = await db.query('SELECT vendor_id, company_name FROM vendors WHERE email = $1', [invite.email]);
+            const vendorResult = await client.query('SELECT vendor_id, company_name FROM vendors WHERE email = $1', [invite.email]);
             if (vendorResult.rows.length > 0) {
                 vendorId = vendorResult.rows[0].vendor_id;
                 const companyName = vendorResult.rows[0].company_name;
 
                 // Mark vendor as active
-                await db.query(
+                await client.query(
                     "UPDATE vendors SET status = 'active', contact_name = COALESCE(contact_name, $1) WHERE vendor_id = $2",
                     [name, vendorId]
                 );
 
-                await db.query(
+                await client.query(
                     "UPDATE vendor_tenants SET status = 'active' WHERE vendor_id = $1 AND tenant_id = $2",
                     [vendorId, invite.tenant_id]
                 );
 
                 // Find Supermarket Admin for this tenant
-                const adminRes = await db.query(
+                const adminRes = await client.query(
                     "SELECT email FROM users WHERE tenant_id = $1 AND role = 'SUPERMARKET_ADMIN' LIMIT 1",
                     [invite.tenant_id]
                 );
@@ -91,16 +93,16 @@ exports.acceptInvite = async (req, res) => {
         }
 
         // Create user — status='active' is explicitly set so the account is immediately visible
-        await db.query(
+        await client.query(
             `INSERT INTO users (email, name, password, role, tenant_id, vendor_id, status, terms_accepted, terms_accepted_at, terms_version) 
              VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, NOW(), $8)`,
             [invite.email, name, hashedPassword, invite.role, invite.tenant_id, vendorId, termsAccepted, termsVersion]
         );
 
         // Mark token as used
-        await db.query("UPDATE invitations SET used = TRUE WHERE id = $1", [invite.id]);
+        await client.query("UPDATE invitations SET used = TRUE WHERE id = $1", [invite.id]);
 
-        await db.query('COMMIT');
+        await client.query('COMMIT');
         
         if (vendorId) {
             billingController.recalculateVendorTiers(vendorId).catch(console.error);
@@ -108,16 +110,18 @@ exports.acceptInvite = async (req, res) => {
 
         res.json({ message: 'Account created successfully. You can now log in.' });
     } catch (err) {
-        await db.query('ROLLBACK');
+        if (client) await client.query('ROLLBACK').catch(() => {});
         console.error(err);
-        
+
         let errorMessage = err.message || 'Failed to accept invite';
-        
+
         // Translate Postgres unique constraint violation into a friendly message
         if (err.code === '23505' && err.constraint === 'users_email_key') {
             errorMessage = 'An account with this email address already exists. Please log in instead.';
         }
 
         res.status(400).json({ error: errorMessage });
+    } finally {
+        if (client) client.release();
     }
 };

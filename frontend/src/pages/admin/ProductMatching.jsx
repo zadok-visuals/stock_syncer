@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getProducts, getVendors, updateProductVendors, createVendorInline } from '../../utils/api';
 import { CheckCircle2, ChevronDown, Plus, X, Search } from 'lucide-react';
@@ -6,7 +6,7 @@ import { CheckCircle2, ChevronDown, Plus, X, Search } from 'lucide-react';
 /* ────────────────────────────────────────────────
    MultiVendorDropdown — per product
 ──────────────────────────────────────────────── */
-const MultiVendorDropdown = ({ productId, selectedVendors, allVendors, onChange, onNewVendor }) => {
+const MultiVendorDropdown = ({ selectedVendors, allVendors, onChange, onNewVendor }) => {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [newName, setNewName] = useState('');
