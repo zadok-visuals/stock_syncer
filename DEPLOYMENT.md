@@ -28,7 +28,7 @@ make all your edits and save once.
 | Variable | Where the value comes from | If unset |
 | --- | --- | --- |
 | `PORT` | Render sets this automatically | — |
-| `DATABASE_URL` | Supabase → `/settings/database` → **Transaction pooler** string (port 6543) | Backend cannot start |
+| `DATABASE_URL` | Supabase → **Connect** → **Transaction pooler** tab (port 6543, user `postgres.<ref>`). **Not** the Direct connection string — `db.<ref>.supabase.co` is IPv6-only and Render's egress is IPv4. Do not append `?sslmode=require`; node-postgres reads it as `verify-full` and it fails on the self-signed pooler chain. | Every query fails with a 500 |
 | `JWT_SECRET` | You generate it (see below). Nothing external issues it. | Falls back to a dev default — **never deploy without it** |
 | `RESEND_API_KEY` | Resend → API Keys | Emails are logged to stdout instead of sent |
 | `FLW_SECRET_KEY` | Flutterwave → Settings → API Keys | Payment verification and auto-renew fail |
@@ -101,7 +101,7 @@ history. Rotate all of them:
 
 | Secret | How to rotate | Side effect |
 | --- | --- | --- |
-| `DATABASE_URL` | Supabase → `/settings/database` → Reset database password, then copy the **Transaction pooler** string | Brief connection failures during the restart |
+| `DATABASE_URL` | Supabase → `/settings/database` → Reset database password, then copy the **Transaction pooler** string from **Connect** (port 6543). Copying the Direct connection string instead takes the site down — it is IPv6-only. | Brief connection failures during the restart |
 | `FLW_SECRET_KEY` | Flutterwave → Settings → API Keys → regenerate | None if Render is updated in the same sitting |
 | `FLW_ENCRYPTION_KEY` | Same page | None |
 | `RESEND_API_KEY` | Resend → API Keys → create new, delete old | None |
