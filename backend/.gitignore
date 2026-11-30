@@ -11,7 +11,12 @@ node_modules/
 error.log
 *.log
 
-# One-off migration and debug scripts. Kept on disk for reference but not
-# tracked: they are throwaway, often contain hardcoded ids, and several
-# mutate production data when run.
-scripts/
+# One-off migration and debug scripts: throwaway, often carrying hardcoded
+# ids, and several mutate production data when run.
+#
+# Ignore the CONTENTS rather than the directory, so the two operational
+# scripts DEPLOYMENT.md tells you to run can be re-included below. (git
+# cannot re-include a file whose parent directory is itself excluded.)
+scripts/*
+!scripts/schedule_cron.js
+!scripts/run_schema.js
