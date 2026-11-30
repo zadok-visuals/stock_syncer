@@ -18,9 +18,10 @@ const billingController = require('./billing.controller');
  *   stock_quantity  -> stock_levels.quantity  (required)
  *   category        -> products.category      (optional)
  *   reorder_level   -> products.threshold     (optional)
+ *   barcode         -> products.barcode       (optional, EAN/UPC/GTIN)
  */
 const REQUIRED_FIELDS = ['item_name', 'sku', 'unit_price', 'stock_quantity'];
-const OPTIONAL_FIELDS = ['category', 'reorder_level'];
+const OPTIONAL_FIELDS = ['category', 'reorder_level', 'barcode'];
 const ALL_FIELDS = [...REQUIRED_FIELDS, ...OPTIONAL_FIELDS];
 
 const PREVIEW_ROWS = 3;
@@ -207,6 +208,11 @@ exports.confirm = async (req, res) => {
             const category = byField.category
                 ? String(row[byField.category] ?? '').trim() || null
                 : null;
+            // Stored as NULL when blank, so an empty barcode cannot match
+            // every other blank one during a scan lookup.
+            const barcode = byField.barcode
+                ? String(row[byField.barcode] ?? '').trim() || null
+                : null;
             const reorder = byField.reorder_level
                 ? toNumber(row[byField.reorder_level])
                 : NaN;
@@ -257,9 +263,10 @@ exports.confirm = async (req, res) => {
 
                 await client.query(
                     `UPDATE products
-                     SET name = $1, category = COALESCE($2, category), unit_price = $3, threshold = $4
-                     WHERE product_id = $5 AND tenant_id = $6`,
-                    [name, category, price, threshold, productId, tenantId]
+                     SET name = $1, category = COALESCE($2, category), unit_price = $3,
+                         threshold = $4, barcode = COALESCE($5, barcode)
+                     WHERE product_id = $6 AND tenant_id = $7`,
+                    [name, category, price, threshold, barcode, productId, tenantId]
                 );
 
                 const stock = await client.query(
@@ -274,9 +281,9 @@ exports.confirm = async (req, res) => {
                 }
             } else {
                 const inserted = await client.query(
-                    `INSERT INTO products (tenant_id, name, sku, category, unit_price, threshold)
-                     VALUES ($1, $2, $3, $4, $5, $6) RETURNING product_id`,
-                    [tenantId, name, sku, category, price, threshold]
+                    `INSERT INTO products (tenant_id, name, sku, barcode, category, unit_price, threshold)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING product_id`,
+                    [tenantId, name, sku, barcode, category, price, threshold]
                 );
                 productId = inserted.rows[0].product_id;
 

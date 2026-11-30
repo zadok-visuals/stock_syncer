@@ -178,11 +178,11 @@ const ScanToPrint = () => {
         <div>
             <h1 style={{ marginTop: 0 }}>Print Labels</h1>
             <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem' }}>
-                Scan a product barcode with your USB scanner, or type a SKU and press Enter.
+                Scan a product barcode with your USB scanner — the manufacturer EAN on the packaging or one of your own SKU labels — or type a code and press Enter.
             </p>
 
             <div className="card" style={{ padding: '1.5rem', marginBottom: '1.5rem', maxWidth: '560px' }}>
-                <label htmlFor="barcode" className="auth-label">Scan barcode or enter SKU</label>
+                <label htmlFor="barcode" className="auth-label">Scan barcode, EAN, or enter SKU</label>
                 <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
                     <input
                         id="barcode"
@@ -191,7 +191,7 @@ const ScanToPrint = () => {
                         value={code}
                         onChange={(e) => setCode(e.target.value)}
                         onKeyDown={handleKeyDown}
-                        placeholder="e.g. POS-MLK-1"
+                        placeholder="Scan barcode, EAN, or enter SKU"
                         autoComplete="off"
                         style={{ flex: 1 }}
                     />
@@ -241,7 +241,9 @@ const ScanToPrint = () => {
                         {product.item_name}
                     </div>
                     <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
-                        SKU {product.sku}{product.category ? ` · ${product.category}` : ''}
+                        SKU {product.sku}
+                        {product.barcode ? ` · EAN ${product.barcode}` : ''}
+                        {product.category ? ` · ${product.category}` : ''}
                     </div>
                     <div style={{ fontSize: '1.75rem', fontWeight: 800, color: '#5c3b8a', marginBottom: '1.25rem' }}>
                         {formatNaira(product.unit_price)}

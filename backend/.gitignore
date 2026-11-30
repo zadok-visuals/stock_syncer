@@ -6,6 +6,11 @@ node_modules/
 .env
 .env.local
 .env.*.local
+# Timestamped backups made before editing .env — these hold live secrets and
+# were nearly committed once by a `git add -A`.
+.env.bak*
+.env.*.bak
+*.env.backup
 
 # Runtime artefacts
 error.log

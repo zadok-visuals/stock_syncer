@@ -19,6 +19,7 @@ const STOCKSYNC_FIELDS = [
     { key: 'stock_quantity', label: 'Stock quantity', required: true, synonyms: ['qty', 'quantity', 'stock', 'stock quantity', 'qty on hand', 'on hand', 'qty left', 'in stock', 'balance'] },
     { key: 'category', label: 'Category', required: false, synonyms: ['category', 'dept', 'department', 'group', 'type', 'class'] },
     { key: 'reorder_level', label: 'Reorder level', required: false, synonyms: ['reorder level', 'reorder', 'min level', 'min stock', 'minimum', 'threshold', 'reorder point'] },
+    { key: 'barcode', label: 'Barcode / EAN', required: false, synonyms: ['barcode', 'ean', 'upc', 'ean13', 'ean 13', 'gtin', 'manufacturer barcode', 'product barcode', 'bar code'] },
 ];
 
 const normalise = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();

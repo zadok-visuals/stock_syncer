@@ -64,6 +64,10 @@ ALTER TABLE vendors
 
 ALTER TABLE products
     ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT TRUE,
+    -- Manufacturer barcode (EAN/UPC/GTIN) printed on the packaging, as
+    -- distinct from `sku`, which is the supermarket's own internal code.
+    -- Scan-to-print matches either.
+    ADD COLUMN IF NOT EXISTS barcode VARCHAR(50),
     -- Retail price per unit. Needed by the scan-to-print price label and by
     -- the smart import pipeline's unit_price field.
     ADD COLUMN IF NOT EXISTS unit_price DECIMAL(12,2);
@@ -225,6 +229,9 @@ CREATE TABLE IF NOT EXISTS import_templates (
 );
 
 CREATE INDEX IF NOT EXISTS idx_import_templates_tenant ON import_templates (tenant_id);
+
+-- Lookup index for scan-to-print barcode matching.
+CREATE INDEX IF NOT EXISTS idx_products_barcode ON products (barcode, tenant_id);
 
 -- ───────────────────────────────────────────
 -- JOB RUN LOGS (created at runtime by create_logs_table.js)

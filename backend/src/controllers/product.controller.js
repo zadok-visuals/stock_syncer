@@ -8,7 +8,7 @@ exports.getProducts = async (req, res) => {
         
         // Use the view to get products with stock status
         const query = `
-            SELECT v.*, p.category, p.sku, p.unit, p.active,
+            SELECT v.*, p.category, p.sku, p.barcode, p.unit, p.active,
                    (
                        SELECT json_agg(json_build_object('vendor_id', ven.vendor_id, 'company_name', ven.company_name))
                        FROM product_vendors pv
@@ -34,14 +34,16 @@ exports.addProduct = async (req, res) => {
     try {
         client = await db.getClient();
         const { tenantId } = req.user;
-        const { vendor_id, name, sku, category, unit, threshold } = req.body;
+        const { vendor_id, name, sku, barcode, category, unit, threshold } = req.body;
 
         // Start transaction
         await client.query('BEGIN');
 
         const productResult = await client.query(
-            'INSERT INTO products (tenant_id, vendor_id, name, sku, category, unit, threshold) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING product_id',
-            [tenantId, vendor_id, name, sku, category, unit, threshold]
+            'INSERT INTO products (tenant_id, vendor_id, name, sku, barcode, category, unit, threshold) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING product_id',
+            // An empty barcode is stored as NULL: '' would otherwise match every
+            // other blank barcode on a scan lookup.
+            [tenantId, vendor_id, name, sku, barcode?.trim() || null, category, unit, threshold]
         );
         
         const productId = productResult.rows[0].product_id;
@@ -77,17 +79,24 @@ exports.editProduct = async (req, res) => {
     try {
         const { tenantId } = req.user;
         const { productId } = req.params;
-        const { name, sku, category, unit, threshold, active } = req.body;
+        const { name, sku, barcode, category, unit, threshold, active } = req.body;
 
-        let query = 'UPDATE products SET name = $1, sku = $2, category = $3, unit = $4, threshold = $5';
-        let params = [name, sku, category, unit, threshold, productId, tenantId];
-        
+        // Built positionally rather than with hardcoded placeholders: the
+        // previous form pinned the id and tenant to $6/$7 while appending
+        // `active` at $8, which only worked by coincidence and broke as soon
+        // as another column was added.
+        const sets = ['name = $1', 'sku = $2', 'barcode = $3', 'category = $4', 'unit = $5', 'threshold = $6'];
+        const params = [name, sku, barcode?.trim() || null, category, unit, threshold];
+
         if (active !== undefined) {
-            query += ', active = $8';
             params.push(active);
+            sets.push(`active = $${params.length}`);
         }
-        
-        query += ' WHERE product_id = $6 AND tenant_id = $7 RETURNING *';
+
+        params.push(productId, tenantId);
+        const query =
+            `UPDATE products SET ${sets.join(', ')} ` +
+            `WHERE product_id = $${params.length - 1} AND tenant_id = $${params.length} RETURNING *`;
 
         const result = await db.query(query, params);
 
@@ -648,6 +657,10 @@ exports.bulkResolveStock = async (req, res) => {
  * Backs the scan-to-print screen: a USB barcode scanner types the code and
  * presses Enter, or the camera decodes one. Scoped to the caller's tenant.
  *
+ * Matches the supermarket's own `sku` (case-insensitively, since staff may
+ * type it) OR the manufacturer `barcode` from the packaging (exactly — EAN,
+ * UPC and GTIN codes are numeric, and an index covers (barcode, tenant_id)).
+ *
  * The store name and address travel with the response so the label and
  * receipt can be rendered from a single round trip.
  */
@@ -663,6 +676,7 @@ exports.lookupByBarcode = async (req, res) => {
         const result = await db.query(
             `SELECT p.name          AS item_name,
                     p.sku,
+                    p.barcode,
                     p.unit_price,
                     p.category,
                     p.unit,
@@ -671,7 +685,7 @@ exports.lookupByBarcode = async (req, res) => {
              FROM products p
              JOIN tenants t ON t.tenant_id = p.tenant_id
              WHERE p.tenant_id = $1
-               AND LOWER(p.sku) = LOWER($2)
+               AND (LOWER(p.sku) = LOWER($2) OR p.barcode = $2)
                AND p.active = TRUE
              LIMIT 1`,
             [tenantId, barcode]

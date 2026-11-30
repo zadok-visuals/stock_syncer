@@ -18,8 +18,8 @@ const ProductManagement = () => {
   const [uploadingFile, setUploadingFile] = useState(null);
   const [showMapping, setShowMapping] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [formData, setFormData] = useState({ name: '', sku: '', category: '', unit: '', vendor_id: '', threshold: 10 });
-  const [editFormData, setEditFormData] = useState({ product_id: '', name: '', sku: '', category: '', unit: '', threshold: 10 });
+  const [formData, setFormData] = useState({ name: '', sku: '', barcode: '', category: '', unit: '', vendor_id: '', threshold: 10 });
+  const [editFormData, setEditFormData] = useState({ product_id: '', name: '', sku: '', barcode: '', category: '', unit: '', threshold: 10 });
   const fileInputRef = useRef(null);
 
   const [showSmartImport, setShowSmartImport] = useState(false);
@@ -50,7 +50,7 @@ const ProductManagement = () => {
     try {
       await addProduct(formData);
       setShowModal(false);
-      setFormData({ name: '', sku: '', category: '', unit: '', vendor_id: '', threshold: 10 });
+      setFormData({ name: '', sku: '', barcode: '', category: '', unit: '', vendor_id: '', threshold: 10 });
       fetchInitialData();
     } catch (err) {
       alert(err.message);
@@ -64,6 +64,7 @@ const ProductManagement = () => {
       product_id: p.product_id,
       name: p.product_name || '',
       sku: p.sku || '',
+      barcode: p.barcode || '',
       category: p.category || '',
       unit: p.unit || '',
       threshold: p.threshold || 10
@@ -311,6 +312,10 @@ const ProductManagement = () => {
                 <input className="form-control" type="text" value={formData.sku} onChange={e => setFormData({...formData, sku: e.target.value})} />
               </div>
               <div className="form-group">
+                <label>Barcode / EAN</label>
+                <input className="form-control" type="text" placeholder="Manufacturer barcode from the packaging (optional)" value={formData.barcode || ''} onChange={e => setFormData({...formData, barcode: e.target.value})} />
+              </div>
+              <div className="form-group">
                 <label>Category</label>
                 <input required className="form-control" type="text" value={formData.category} onChange={e => setFormData({...formData, category: e.target.value})} />
               </div>
@@ -356,6 +361,10 @@ const ProductManagement = () => {
               <div className="form-group">
                 <label>SKU</label>
                 <input className="form-control" type="text" value={editFormData.sku} onChange={e => setEditFormData({...editFormData, sku: e.target.value})} />
+              </div>
+              <div className="form-group">
+                <label>Barcode / EAN</label>
+                <input className="form-control" type="text" placeholder="Manufacturer barcode from the packaging (optional)" value={editFormData.barcode || ''} onChange={e => setEditFormData({...editFormData, barcode: e.target.value})} />
               </div>
               <div className="form-group">
                 <label>Category</label>
