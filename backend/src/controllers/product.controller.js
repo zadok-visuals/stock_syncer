@@ -673,17 +673,24 @@ exports.lookupByBarcode = async (req, res) => {
             return res.status(400).json({ error: 'A barcode or SKU is required' });
         }
 
+        // product_id and the live stock count are here for the POS till, which
+        // scans into a cart and needs the id to post a checkout line. The
+        // scan-to-print label ignores both.
         const result = await db.query(
-            `SELECT p.name          AS item_name,
+            `SELECT p.product_id,
+                    p.name          AS item_name,
                     p.sku,
                     p.barcode,
                     p.unit_price,
                     p.category,
                     p.unit,
+                    COALESCE(s.quantity, 0) AS quantity,
                     t.name          AS store_name,
                     t.address       AS store_address
              FROM products p
              JOIN tenants t ON t.tenant_id = p.tenant_id
+             LEFT JOIN stock_levels s
+                    ON s.product_id = p.product_id AND s.tenant_id = p.tenant_id
              WHERE p.tenant_id = $1
                AND (LOWER(p.sku) = LOWER($2) OR p.barcode = $2)
                AND p.active = TRUE

@@ -294,3 +294,21 @@ export const saveImportTemplate = (name, columnMap) => fetchWithAuth('/import/sa
 // Scan-to-print barcode lookup
 export const lookupBarcode = (barcode) =>
   fetchWithAuth(`/products/lookup?barcode=${encodeURIComponent(barcode)}`);
+
+// ─── Point of sale ───────────────────────────────────────────────────────────
+
+/**
+ * Ring up a sale. Only product ids and quantities go up — the server reads
+ * each unit_price from the database, so the prices shown in the cart are
+ * never what the customer is charged on.
+ */
+export const posCheckout = (payload) => fetchWithAuth('/pos/checkout', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(payload),
+});
+
+export const getPosSales = (page = 1, limit = 25) =>
+  fetchWithAuth(`/pos/sales?page=${page}&limit=${limit}`);
+
+export const getPosSale = (saleId) => fetchWithAuth(`/pos/sales/${saleId}`);

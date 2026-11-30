@@ -1383,3 +1383,54 @@ tr:last-child td { border-bottom: none; }
   body.print-mode-label .print-label { display: flex !important; }
   body.print-mode-receipt .print-receipt { display: block !important; }
 }
+
+/* ─── Point of sale receipt (80mm thermal) ────────────────────────────────── */
+
+/* The receipt surface is portaled into <body> so it is a direct child, which
+   is what the print rule below selects against. It never shows on screen —
+   the POS page renders its own styled receipt panel for that. */
+#pos-receipt {
+  display: none;
+}
+
+.pos-receipt-store { font-size: 14px; font-weight: 700; text-align: center; }
+.pos-receipt-centre { text-align: center; }
+.pos-receipt-meta { font-size: 11px; }
+.pos-receipt-rule { border-top: 1px dashed #000; margin: 2mm 0; }
+
+.pos-receipt-item { margin-bottom: 1mm; }
+.pos-receipt-item-name { word-break: break-word; }
+
+.pos-receipt-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 2mm;
+}
+
+.pos-receipt-total { font-weight: 700; font-size: 13px; }
+
+@media print {
+  body > *:not(#pos-receipt) { display: none !important; }
+
+  #pos-receipt {
+    width: 80mm;
+    font-size: 12px;
+    font-family: monospace;
+    padding: 0;
+    margin: 0;
+  }
+
+  /* `display` is overridden here rather than in the block above because the
+     element is display:none on screen. Visibility is restored explicitly: the
+     shelf-edge label rules earlier in this file hide `body *` that way, and
+     that selector matches the receipt's children too. */
+  #pos-receipt {
+    display: block !important;
+    visibility: visible !important;
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+
+  #pos-receipt * { visibility: visible !important; }
+}

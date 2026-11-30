@@ -17,6 +17,8 @@ import ProductMatching from './pages/admin/ProductMatching';
 // Staff Pages
 import StockUpdate from './pages/staff/StockUpdate';
 import ScanToPrint from './pages/staff/ScanToPrint';
+import POS from './pages/staff/POS';
+import POSSalesHistory from './pages/staff/POSSalesHistory';
 
 // Vendor Pages
 import VendorHome from './pages/vendor/VendorHome';
@@ -141,6 +143,21 @@ function App() {
           }
         >
             <Route path="*" element={<DashboardRouter />} />
+        </Route>
+
+        {/* The till sits outside /dashboard so its URLs read as the spec
+            describes them, but it renders inside the same Dashboard shell —
+            sidebar, header and the subscription lock all still apply. */}
+        <Route
+          path="/staff/pos"
+          element={
+            <ProtectedRoute allowedRoles={['SUPERMARKET_STAFF', 'SUPERMARKET_ADMIN']}>
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        >
+            <Route index element={<POS />} />
+            <Route path="history" element={<POSSalesHistory />} />
         </Route>
         
         {/* We add public routes here just in case a logged-in user hits them directly */}

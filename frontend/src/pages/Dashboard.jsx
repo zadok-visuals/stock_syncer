@@ -1,7 +1,7 @@
 import { useContext, useState, useEffect } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useNavigate, Outlet, Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Package, Users, Contact, Bell, LogOut, CreditCard, User, Menu, AlertTriangle, Printer } from 'lucide-react';
+import { LayoutDashboard, Package, Users, Contact, Bell, LogOut, CreditCard, User, Menu, AlertTriangle, Printer, ShoppingCart, ReceiptText } from 'lucide-react';
 import LockedScreen from '../components/LockedScreen';
 import api from '../utils/api';
 
@@ -155,6 +155,16 @@ const Dashboard = () => {
                                     </Link>
                                 </li>
                                 <li>
+                                    <Link to="/staff/pos" className={isActive('/staff/pos')} onClick={closeMobileMenu}>
+                                        <ShoppingCart size={20} /> Point of Sale
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link to="/staff/pos/history" className={isActive('/staff/pos/history')} onClick={closeMobileMenu}>
+                                        <ReceiptText size={20} /> Sales History
+                                    </Link>
+                                </li>
+                                <li>
                                     <Link to="/dashboard/vendors" className={isActive('/dashboard/vendors')} onClick={closeMobileMenu}>
                                         <Contact size={20} /> Vendors
                                     </Link>
@@ -187,6 +197,16 @@ const Dashboard = () => {
                                 <li>
                                     <Link to="/dashboard/print-labels" className={isActive('/dashboard/print-labels')} onClick={closeMobileMenu}>
                                         <Printer size={20} /> Print Labels
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link to="/staff/pos" className={isActive('/staff/pos')} onClick={closeMobileMenu}>
+                                        <ShoppingCart size={20} /> Point of Sale
+                                    </Link>
+                                </li>
+                                <li>
+                                    <Link to="/staff/pos/history" className={isActive('/staff/pos/history')} onClick={closeMobileMenu}>
+                                        <ReceiptText size={20} /> Sales History
                                     </Link>
                                 </li>
                             </>

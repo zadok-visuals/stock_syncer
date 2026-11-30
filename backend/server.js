@@ -15,6 +15,7 @@ const invitationRoutes = require('./src/routes/invitation.routes');
 const paymentRoutes = require('./src/routes/payment.routes');
 const cronRoutes = require('./src/routes/cron.routes');
 const importRoutes = require('./src/routes/import.routes');
+const posRoutes = require('./src/routes/pos.routes');
 
 // Init Cron Jobs
 require('./src/jobs/cron');
@@ -54,6 +55,7 @@ app.use('/api/invitations', invitationRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/cron', cronRoutes);
 app.use('/api/import', importRoutes);
+app.use('/api/pos', posRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {
