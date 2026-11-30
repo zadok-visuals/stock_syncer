@@ -3,10 +3,24 @@ const crypto = require('crypto');
 
 exports.getTenants = async (req, res) => {
     try {
+        // Count the same rows billing counts, so the Vendors and Products
+        // columns on the Super Admin tenant list reconcile with the fees on
+        // the billing page. Unfiltered, vendor_count included invited,
+        // pending_invite and suspended links, and product_count included
+        // deactivated products — neither of which is billed.
+        //
+        // The tenant list itself is deliberately unfiltered: a Super Admin
+        // needs to see suspended and read_only tenants in order to manage
+        // them. (There is also no 'cancelled' state to exclude —
+        // account_status is active | suspended | locked | read_only | trial.)
         const query = `
-            SELECT t.*, 
-                (SELECT COUNT(*) FROM vendor_tenants vt WHERE vt.tenant_id = t.tenant_id) as vendor_count,
-                (SELECT COUNT(*) FROM products p WHERE p.tenant_id = t.tenant_id) as product_count
+            SELECT t.*,
+                (SELECT COUNT(*) FROM vendor_tenants vt
+                  WHERE vt.tenant_id = t.tenant_id
+                    AND vt.status = 'active') as vendor_count,
+                (SELECT COUNT(*) FROM products p
+                  WHERE p.tenant_id = t.tenant_id
+                    AND p.active = TRUE) as product_count
             FROM tenants t
             ORDER BY t.created_at DESC
         `;
