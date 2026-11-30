@@ -1,4 +1,6 @@
-require('dotenv').config();
+// Resolve .env against this file, not the shell's working directory, so the
+// script behaves the same run from the repo root or from backend/.
+require('dotenv').config({ path: require('path').resolve(__dirname, '..', '.env') });
 const { Pool } = require('pg');
 const fs = require('fs');
 const path = require('path');
