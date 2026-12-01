@@ -16,9 +16,11 @@ const db = require('../db/pool');
  * quantities only, and unit_price is read from the database inside the same
  * transaction that writes the sale, so a tampered cart cannot change what the
  * customer is charged.
+ *
+ * No VAT is charged at the till. sales.vat is kept so that historical sales
+ * which did carry VAT still read back correctly, but every new sale writes 0
+ * and the total is the subtotal less the discount.
  */
-
-const VAT_RATE = 0.075;
 
 /** Round to kobo. Money is handled in Numbers here and stored as NUMERIC(12,2). */
 const money = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -57,7 +59,7 @@ const normaliseItems = (raw) => {
 
 exports.checkout = async (req, res) => {
     const { tenantId, id: staffId } = req.user;
-    const { payment_method, amount_tendered, discount, vat_exempt } = req.body;
+    const { payment_method, amount_tendered, discount } = req.body;
 
     const VALID_METHODS = ['cash', 'transfer', 'pos_terminal'];
     if (!VALID_METHODS.includes(payment_method)) {
@@ -181,11 +183,10 @@ exports.checkout = async (req, res) => {
             return res.status(400).json({ error: 'The discount cannot be more than the subtotal.' });
         }
 
-        // VAT is charged on what the customer actually pays, so the discount
-        // comes off the subtotal first.
-        const netSubtotal = money(subtotal - discountAmount);
-        const vat = vat_exempt ? 0 : money(netSubtotal * VAT_RATE);
-        const total = money(netSubtotal + vat);
+        // No VAT: the customer pays the subtotal less the discount. The
+        // column is still written, always as zero.
+        const vat = 0;
+        const total = money(subtotal - discountAmount);
 
         let tendered = null;
         let change = null;
@@ -281,7 +282,6 @@ exports.checkout = async (req, res) => {
             subtotal,
             discount: discountAmount,
             vat,
-            vat_rate: vat_exempt ? 0 : VAT_RATE,
             total,
             payment_method,
             amount_tendered: tendered,

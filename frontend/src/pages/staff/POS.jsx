@@ -21,8 +21,6 @@ import { AuthContext } from '../../context/AuthContext';
  * are recomputed from the server's response once the sale is confirmed.
  */
 
-const VAT_RATE = 0.075;
-
 const PAYMENT_METHODS = [
     { value: 'cash', label: 'Cash', Icon: Banknote },
     { value: 'transfer', label: 'Bank Transfer', Icon: Landmark },
@@ -61,7 +59,6 @@ const POS = () => {
     const [scanError, setScanError] = useState('');
     const [looking, setLooking] = useState(false);
 
-    const [vatExempt, setVatExempt] = useState(false);
     const [discountInput, setDiscountInput] = useState('');
     const [paymentMethod, setPaymentMethod] = useState('cash');
     const [tenderedInput, setTenderedInput] = useState('');
@@ -94,11 +91,9 @@ const POS = () => {
         return round2(Math.min(n, subtotal));
     }, [discountInput, subtotal]);
 
-    // VAT is charged on what the customer actually pays, so the discount comes
-    // off first. The server applies the same order.
-    const netSubtotal = round2(subtotal - discount);
-    const vat = vatExempt ? 0 : round2(netSubtotal * VAT_RATE);
-    const total = round2(netSubtotal + vat);
+    // No VAT is charged at the till: the total is simply the subtotal less
+    // the discount. The server applies the same arithmetic.
+    const total = round2(subtotal - discount);
 
     const tendered = Number(tenderedInput);
     const hasTendered = tenderedInput !== '' && Number.isFinite(tendered);
@@ -205,7 +200,6 @@ const POS = () => {
                 payment_method: paymentMethod,
                 amount_tendered: paymentMethod === 'cash' ? tendered : undefined,
                 discount,
-                vat_exempt: vatExempt,
             });
             setSale(result);
         } catch (err) {
@@ -222,7 +216,6 @@ const POS = () => {
         setDiscountInput('');
         setTenderedInput('');
         setPaymentMethod('cash');
-        setVatExempt(false);
         setScanError('');
         setCheckoutError('');
         // The effect above refocuses once `sale` clears.
@@ -382,20 +375,6 @@ const POS = () => {
                             </div>
 
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.4rem 0', gap: '1rem' }}>
-                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', margin: 0 }}>
-                                    <input
-                                        type="checkbox"
-                                        checked={vatExempt}
-                                        onChange={(e) => setVatExempt(e.target.checked)}
-                                    />
-                                    <span>Tax exempt (no VAT)</span>
-                                </label>
-                                <span>
-                                    VAT 7.5% <strong>{vatExempt ? '—' : formatNaira(vat)}</strong>
-                                </span>
-                            </div>
-
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.4rem 0', gap: '1rem' }}>
                                 <label htmlFor="pos-discount" style={{ margin: 0 }}>Discount</label>
                                 <input
                                     id="pos-discount"
@@ -546,10 +525,6 @@ const POS = () => {
                                 <span>Discount</span><span>- {formatNaira(sale.discount)}</span>
                             </div>
                         )}
-                        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.25rem 0' }}>
-                            <span>VAT {Number(sale.vat) === 0 ? '(exempt)' : '7.5%'}</span>
-                            <span>{formatNaira(sale.vat)}</span>
-                        </div>
                         <div style={{
                             display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
                             borderTop: '1px solid #E2E8F0', marginTop: '0.5rem', paddingTop: '0.5rem',
@@ -630,10 +605,6 @@ const POS = () => {
                             <span>Discount</span><span>-{formatReceiptAmount(sale.discount)}</span>
                         </div>
                     )}
-                    <div className="pos-receipt-line">
-                        <span>VAT {Number(sale.vat) === 0 ? '(exempt)' : '7.5%'}</span>
-                        <span>{formatReceiptAmount(sale.vat)}</span>
-                    </div>
                     <div className="pos-receipt-line pos-receipt-total">
                         <span>TOTAL</span><span>{formatReceiptAmount(sale.total)}</span>
                     </div>
