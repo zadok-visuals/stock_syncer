@@ -10,6 +10,8 @@ const Register = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [confirmError, setConfirmError] = useState('');
   const [role] = useState(presetRole);
   const [tenantName, setTenantName] = useState('');
   const [phone, setPhone] = useState('');
@@ -30,7 +32,14 @@ const Register = () => {
       setError('Please accept the terms to continue');
       return;
     }
+    // Checked here, before setLoading and before any fetch: a mismatch must
+    // not reach the API.
+    if (password !== confirmPassword) {
+      setConfirmError('Passwords do not match');
+      return;
+    }
     setError('');
+    setConfirmError('');
     setLoading(true);
 
     try {
@@ -143,9 +152,30 @@ const Register = () => {
             <label htmlFor="password" className="auth-label">Password</label>
             <PasswordInput 
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setConfirmError('');
+              }}
               showStrength={true}
             />
+          </div>
+
+          <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+            <label htmlFor="confirmPassword" className="auth-label">Confirm password</label>
+            <PasswordInput
+              id="confirmPassword"
+              value={confirmPassword}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                setConfirmError('');
+              }}
+              placeholder="Re-enter your password"
+            />
+            {confirmError && (
+              <p style={{ marginTop: '0.4rem', marginBottom: 0, fontSize: '0.8rem', color: 'var(--error, #c62828)' }}>
+                {confirmError}
+              </p>
+            )}
           </div>
 
           <input type="hidden" name="role" value={role} />

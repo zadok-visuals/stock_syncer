@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 
-const PasswordInput = ({ value, onChange, placeholder = '', required = true, showStrength = false }) => {
+const PasswordInput = ({ id, value, onChange, placeholder = '', required = true, showStrength = false }) => {
   const [showPassword, setShowPassword] = useState(false);
 
   // Strength calculation
@@ -37,6 +37,7 @@ const PasswordInput = ({ value, onChange, placeholder = '', required = true, sho
     <div style={{ position: 'relative' }}>
       <div style={{ display: 'flex', alignItems: 'center', position: 'relative' }}>
         <input
+          id={id}
           type={showPassword ? 'text' : 'password'}
           className="form-control"
           value={value}

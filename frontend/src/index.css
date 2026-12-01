@@ -347,6 +347,24 @@ a:hover { text-decoration: underline; }
   cursor: pointer;
 }
 
+/* The register page's variant of the terms row. Scoped to the two classes
+   together because the plain .auth-terms-row is also used by the accept-invite
+   and super-admin-setup forms, whose buttons carry their own top margin.
+
+   Two fixes here: the row had no bottom margin, so the Sign Up button sat
+   flush against it, and .custom-checkbox-text is only given a font-size in
+   the mobile block below — on desktop it fell back to the 16px body font,
+   which made this box noticeably heavier than every other field on the form. */
+.auth-terms-row.custom-checkbox-container {
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 1.25rem;
+}
+
+.custom-checkbox-text {
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
 .auth-terms-label {
   margin: 0;
   font-weight: 400;
@@ -383,31 +401,40 @@ a:hover { text-decoration: underline; }
 @media (min-width: 768px) {
   .auth-split-right {
     /* Already display:flex flex-direction:column from the base rule above.
-       Override overflow so the panel is exactly viewport-tall and flex
-       centering is computed against the full 100vh, not a scroll container. */
-    justify-content: center;
+       The panel is exactly viewport-tall and scrolls its own content.
+
+       Deliberately NOT justify-content:center with overflow hidden. The
+       register form is taller than a 768px-high laptop viewport, and centring
+       an over-tall flex item splits the overflow across both ends — with the
+       overflow hidden the heading and the Sign Up button were clipped off the
+       top and bottom with no way to scroll to them. Centring is done with auto
+       block margins on the wrapper below instead, which collapse to zero when
+       the content overflows, so nothing is ever cut off. */
     align-items: center;
     height: 100vh;
     min-height: unset;   /* let height:100vh take precedence */
-    overflow-y: hidden;  /* panel is viewport-tall; inner form scrolls if needed */
+    overflow-y: auto;    /* a form taller than the panel scrolls, never clips */
   }
 
-  /* The immediate child that wraps brand header + form container */
+  /* The immediate child that wraps brand header + form container.
+     margin-block:auto centres it while it fits and resolves to 0 once the
+     content is taller than the panel — the property that keeps the top of the
+     form reachable. */
   .mobile-auth-wrapper {
     display: flex;
     flex-direction: column;
-    justify-content: center;
     align-items: center;
     width: 100%;
     max-width: 480px;
+    margin-block: auto;
   }
 
   /* The form box itself: full width of the wrapper, preserves field padding */
   .auth-split-form-container {
     width: 100%;
     max-width: 480px;
-    margin: 0;              /* parent flex centres it — no need for margin:auto */
-    padding: 2.5rem 0;      /* vertical breathing room; horizontal handled by wrapper max-width */
+    margin: 0;              /* the wrapper's auto block margins centre it */
+    padding: 48px 0;        /* top/bottom breathing room so the form is never edge-flush */
   }
 }
 
@@ -422,7 +449,7 @@ a:hover { text-decoration: underline; }
     min-height: 100vh;
   }
   .auth-split-form-container {
-    padding: 2.5rem 1.5rem;
+    padding: 48px 1.5rem;
   }
 }
 
