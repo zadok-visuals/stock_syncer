@@ -21,7 +21,13 @@ const Login = () => {
       await login(email, password);
       navigate('/');
     } catch (err) {
-      setError(err.message);
+      // A store still awaiting approval is not a failed sign-in; say so plainly
+      // rather than letting it read as a bad password.
+      if (err.pendingApproval) {
+        setError('Your account is pending approval. You will receive an email once it is activated.');
+      } else {
+        setError(err.message);
+      }
     } finally {
       setLoading(false);
     }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Ban, Gift } from 'lucide-react';
+import { Plus, Ban, Gift, Check, Clock } from 'lucide-react';
 import api from '../../utils/api';
 
 const SuperAdminHome = () => {
@@ -13,13 +13,52 @@ const SuperAdminHome = () => {
   const [savingTenant, setSavingTenant] = useState(false);
   const [savingAdmin, setSavingAdmin] = useState(false);
 
+  const [pending, setPending] = useState([]);
+  const [approving, setApproving] = useState(null);
+  // tenant_id -> confirmation text, shown in place of the card's button for a
+  // moment before the card is dropped from the list.
+  const [approved, setApproved] = useState({});
+
   const fetchTenants = () => {
     api.get('/super-admin/tenants').then(res => setTenants(res.data)).catch(console.error);
   };
 
+  const fetchPending = () => {
+    api.get('/super-admin/pending-tenants').then(res => setPending(res.data)).catch(console.error);
+  };
+
   useEffect(() => {
     fetchTenants();
+    fetchPending();
   }, []);
+
+  const handleApprove = async (tenantId) => {
+    setApproving(tenantId);
+    try {
+      const res = await api.post(`/super-admin/tenants/${tenantId}/approve`);
+      setApproved(prev => ({
+        ...prev,
+        // The endpoint reports whether the welcome email actually went out, so
+        // the confirmation does not claim a send that failed.
+        [tenantId]: res.data?.emailSent === false ? 'Approved — email could not be sent' : 'Approved and email sent',
+      }));
+      // Leave the confirmation up briefly, then drop the card and refresh the
+      // main tenant list so the newly approved store appears there.
+      setTimeout(() => {
+        setPending(prev => prev.filter(t => t.tenant_id !== tenantId));
+        setApproved(prev => {
+          const next = { ...prev };
+          delete next[tenantId];
+          return next;
+        });
+        fetchTenants();
+      }, 2500);
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to approve this store');
+    } finally {
+      setApproving(null);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -97,6 +136,73 @@ const SuperAdminHome = () => {
           </button>
         </div>
       </div>
+
+      {/*
+        Pending approvals. Self-registered stores land here and cannot reach
+        any protected route until approved, so this sits above the tenant
+        table. With nothing pending the whole section is hidden rather than
+        showing an empty state.
+      */}
+      {pending.length > 0 && (
+        <div style={{ marginBottom: '2rem' }}>
+          <h2 style={{ fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+            <Clock size={18} /> Pending approvals
+            <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: '0.9rem' }}>
+              · {pending.length} store{pending.length !== 1 ? 's' : ''} waiting
+            </span>
+          </h2>
+
+          <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
+            {pending.map(t => (
+              <div key={t.tenant_id} className="card" style={{ padding: '1.25rem' }}>
+                <h3 style={{ margin: '0 0 0.75rem', fontSize: '1.05rem' }}>{t.name}</h3>
+
+                <dl style={{ margin: 0, fontSize: '0.875rem', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '0.35rem 0.75rem' }}>
+                  <dt style={{ color: 'var(--text-muted)' }}>Admin</dt>
+                  <dd style={{ margin: 0 }}>{t.admin_name || '—'}</dd>
+
+                  <dt style={{ color: 'var(--text-muted)' }}>Email</dt>
+                  <dd style={{ margin: 0, wordBreak: 'break-all' }}>{t.admin_email || '—'}</dd>
+
+                  <dt style={{ color: 'var(--text-muted)' }}>Phone</dt>
+                  <dd style={{ margin: 0 }}>{t.phone || '—'}</dd>
+
+                  {t.rc_number && (
+                    <>
+                      <dt style={{ color: 'var(--text-muted)' }}>RC number</dt>
+                      <dd style={{ margin: 0 }}>{t.rc_number}</dd>
+                    </>
+                  )}
+
+                  <dt style={{ color: 'var(--text-muted)' }}>Signed up</dt>
+                  <dd style={{ margin: 0 }}>{new Date(t.created_at).toLocaleDateString()}</dd>
+                </dl>
+
+                <div style={{ marginTop: '1.1rem' }}>
+                  {approved[t.tenant_id] ? (
+                    <span style={{ color: 'var(--success, #16a34a)', fontWeight: 600, fontSize: '0.875rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <Check size={16} /> {approved[t.tenant_id]}
+                    </span>
+                  ) : (
+                    <button
+                      className="btn btn-success"
+                      style={{ background: 'var(--success, #16a34a)', color: 'white' }}
+                      onClick={() => handleApprove(t.tenant_id)}
+                      disabled={approving === t.tenant_id}
+                    >
+                      {approving === t.tenant_id ? (
+                        <><span className="spinner"></span> Approving...</>
+                      ) : (
+                        <><Check size={16} /> Approve</>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="table-container">
         <table>

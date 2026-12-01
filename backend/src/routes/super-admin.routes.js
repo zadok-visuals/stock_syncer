@@ -9,6 +9,9 @@ router.use(checkRole(['SUPER_ADMIN']));
 
 const billingController = require('../controllers/billing.controller');
 
+router.get('/pending-tenants', superAdminController.getPendingTenants);
+router.post('/tenants/:tenantId/approve', superAdminController.approveTenant);
+
 router.get('/tenants', superAdminController.getTenants);
 router.post('/tenants', superAdminController.createTenant);
 router.put('/tenants/:tenantId/deactivate', superAdminController.deactivateTenant);

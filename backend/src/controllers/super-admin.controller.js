@@ -73,6 +73,85 @@ exports.createTenant = async (req, res) => {
     }
 };
 
+exports.getPendingTenants = async (req, res) => {
+    try {
+        // One row per pending store, with the admin who registered it. A store
+        // normally has exactly one SUPERMARKET_ADMIN — DISTINCT ON keeps the
+        // earliest, which is the account that signed the store up, so a second
+        // admin added later cannot duplicate the card.
+        const result = await db.query(`
+            SELECT DISTINCT ON (t.tenant_id)
+                   t.tenant_id,
+                   t.name,
+                   t.phone,
+                   t.rc_number,
+                   t.created_at,
+                   u.name  AS admin_name,
+                   u.email AS admin_email
+            FROM tenants t
+            LEFT JOIN users u
+                   ON u.tenant_id = t.tenant_id
+                  AND u.role = 'SUPERMARKET_ADMIN'
+            WHERE t.approval_status = 'pending'
+            ORDER BY t.tenant_id, u.created_at ASC
+        `);
+
+        // Newest signup first, which DISTINCT ON's required ORDER BY cannot do
+        // in the same statement.
+        const rows = result.rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+        res.json(rows);
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to fetch pending tenants' });
+    }
+};
+
+exports.approveTenant = async (req, res) => {
+    try {
+        const { tenantId } = req.params;
+
+        const updated = await db.query(
+            `UPDATE tenants
+                SET approval_status = 'approved'
+              WHERE tenant_id = $1
+              RETURNING tenant_id, name`,
+            [tenantId]
+        );
+
+        if (updated.rows.length === 0) {
+            return res.status(404).json({ error: 'Tenant not found' });
+        }
+
+        const admin = await db.query(
+            `SELECT name, email
+             FROM users
+             WHERE tenant_id = $1 AND role = 'SUPERMARKET_ADMIN'
+             ORDER BY created_at ASC
+             LIMIT 1`,
+            [tenantId]
+        );
+
+        // The approval itself has already been written. A bounced welcome
+        // email must not report the approval as failed.
+        let emailSent = false;
+        if (admin.rows.length > 0) {
+            try {
+                const { sendTenantApprovedEmail } = require('../services/email.service');
+                await sendTenantApprovedEmail(admin.rows[0].email, admin.rows[0].name);
+                emailSent = true;
+            } catch (mailErr) {
+                console.error('Approval email failed:', mailErr.message);
+            }
+        }
+
+        res.json({ message: 'Tenant approved successfully', emailSent });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'Failed to approve tenant' });
+    }
+};
+
 exports.createAdmin = async (req, res) => {
     try {
         const { name, email, password } = req.body;

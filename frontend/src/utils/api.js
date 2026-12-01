@@ -92,7 +92,15 @@ export const loginCall = async (email, password) => {
   });
   
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Login failed');
+  if (!response.ok) {
+    const err = new Error(data.error || 'Login failed');
+    err.status = response.status;
+    // A supermarket admin whose store has not been approved yet is refused
+    // here with this flag, so the sign-in page can explain why instead of
+    // showing it as a credentials failure.
+    err.pendingApproval = data.pendingApproval === true;
+    throw err;
+  }
   return data;
 };
 

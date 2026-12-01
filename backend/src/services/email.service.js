@@ -59,6 +59,19 @@ const hasUnsubscribed = async (email) => {
     }
 };
 
+/**
+ * Escape text that came from a form before it is interpolated into an HTML
+ * email body. Used for the signup notification, whose every field is supplied
+ * by an unauthenticated caller.
+ */
+const escapeHtml = (value) =>
+    String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
 const logEmail = async (email, type, status, errorMessage = null) => {
     try {
         await db.query(
@@ -257,6 +270,79 @@ exports.sendWelcomeEmail = async (email, name, entityType) => {
     const text = `Welcome to StockSync!\n\nHi ${name},\nYour payment has been received and your ${entityLabel} plan is now active.\n\nGo to Dashboard: ${dashboardUrl}`;
 
     await sendEmail(email, subject, html, text, 'WELCOME_EMAIL');
+};
+
+// ─── New Signup Notification (internal) ──────────────────────────────────────
+
+/**
+ * Tell the StockSync team a supermarket has signed itself up and is waiting
+ * for approval. Deliberately not suppressible: it is operational mail to our
+ * own address, not marketing to a customer.
+ *
+ * Every value here comes from an unauthenticated registration form, so it is
+ * escaped before it goes anywhere near the HTML body.
+ */
+exports.sendNewSignupNotificationEmail = async (to, { storeName, adminName, adminEmail, phone, rcNumber, signedUpAt }) => {
+    const subject = `New supermarket signup: ${storeName}`;
+    const when = new Date(signedUpAt || Date.now());
+    const whenStr = when.toLocaleString('en-GB', { timeZone: 'Africa/Lagos' }) + ' (WAT)';
+
+    const rows = [
+        ['Store name', storeName],
+        ['Admin name', adminName],
+        ['Email', adminEmail],
+        ['Phone', phone || '—'],
+        ['RC number', rcNumber || 'Not provided'],
+        ['Signed up', whenStr],
+    ];
+
+    const html = `
+        <h2>New supermarket signup</h2>
+        <p>A supermarket has registered on StockSync and is waiting for approval.</p>
+        <table style="border-collapse:collapse;font-size:14px;">
+            <tbody>
+                ${rows.map(([label, value]) => `
+                <tr>
+                    <td style="padding:6px 12px 6px 0;color:#666;">${label}</td>
+                    <td style="padding:6px 0;"><strong>${escapeHtml(value)}</strong></td>
+                </tr>`).join('')}
+            </tbody>
+        </table>
+        <p><a href="${appUrl()}/dashboard">Review pending approvals</a></p>
+    `;
+
+    const text = `New supermarket signup\n\n${rows.map(([label, value]) => `${label}: ${value}`).join('\n')}\n\nReview pending approvals: ${appUrl()}/dashboard`;
+
+    await sendEmail(to, subject, html, text, 'NEW_SIGNUP_NOTIFICATION');
+};
+
+// ─── Tenant Approved ─────────────────────────────────────────────────────────
+
+/**
+ * Sent to the supermarket admin once a Super Admin approves their signup.
+ * Until this lands they are held at the auth middleware and cannot reach any
+ * protected route.
+ */
+exports.sendTenantApprovedEmail = async (email, name) => {
+    const loginUrl = `${appUrl()}/login`;
+    const subject = 'Your StockSync account is ready';
+
+    const html = `
+        <h2>${subject}</h2>
+        <p>Hi ${name || 'there'},</p>
+        <p>Welcome to StockSync. Your account has been approved and your 14-day free trial has started.</p>
+        <p>
+            <a href="${loginUrl}" style="display:inline-block;padding:12px 24px;background-color:#16a34a;color:white;text-decoration:none;border-radius:6px;font-weight:bold;">
+                Log in to StockSync
+            </a>
+        </p>
+        <p>If the button doesn't work, copy and paste this link into your browser:</p>
+        <p>${loginUrl}</p>
+    `;
+
+    const text = `${subject}\n\nHi ${name || 'there'},\n\nWelcome to StockSync. Your account has been approved and your 14-day free trial has started. Log in at ${loginUrl}.`;
+
+    await sendEmail(email, subject, html, text, 'TENANT_APPROVED');
 };
 
 // ─── Trial Granted ───────────────────────────────────────────────────────────

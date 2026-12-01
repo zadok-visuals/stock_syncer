@@ -12,9 +12,15 @@ const Register = () => {
   const [password, setPassword] = useState('');
   const [role] = useState(presetRole);
   const [tenantName, setTenantName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [rcNumber, setRcNumber] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  // Set once a self-registered store is accepted and waiting on approval; the
+  // form is replaced by the confirmation rather than redirecting anywhere,
+  // because there is nothing the admin can log in to yet.
+  const [submittedEmail, setSubmittedEmail] = useState('');
   
   const navigate = useNavigate();
 
@@ -38,6 +44,8 @@ const Register = () => {
       };
       if (role === 'SUPERMARKET_ADMIN') {
         body.tenantName = tenantName;
+        body.phone = phone;
+        body.rc_number = rcNumber;
       }
 
       const response = await fetch(`${API_URL}/auth/register`, {
@@ -51,7 +59,12 @@ const Register = () => {
       if (!response.ok) {
         throw new Error(data.error || 'Registration failed');
       }
-      
+
+      if (data.pendingApproval) {
+        setSubmittedEmail(email);
+        return;
+      }
+
       navigate('/login');
     } catch (err) {
       setError(err.message);
@@ -86,6 +99,17 @@ const Register = () => {
               <p className="mobile-subtitle">Set up your supermarket on StockSync</p>
             </div>
         
+        {submittedEmail ? (
+          <div>
+            <h3 style={{ marginTop: 0, marginBottom: '0.75rem' }}>Application received</h3>
+            <p style={{ color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 0 }}>
+              Thank you for signing up. Your account is under review and you will
+              receive an email at <strong>{submittedEmail}</strong> once it is
+              approved. This usually takes less than 24 hours.
+            </p>
+          </div>
+        ) : (
+        <>
         {error && <div className="alert alert-error">{error}</div>}
         
         <form onSubmit={handleSubmit}>
@@ -141,6 +165,38 @@ const Register = () => {
             </div>
           )}
 
+          {role === 'SUPERMARKET_ADMIN' && (
+            <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+              <label htmlFor="phone" className="auth-label">Phone number</label>
+              <input
+                type="tel"
+                id="phone"
+                className="form-control auth-input"
+                placeholder="+234 801 234 5678"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                required
+              />
+            </div>
+          )}
+
+          {role === 'SUPERMARKET_ADMIN' && (
+            <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+              <label htmlFor="rcNumber" className="auth-label">RC number (optional)</label>
+              <input
+                type="text"
+                id="rcNumber"
+                className="form-control auth-input"
+                placeholder="RC1234567"
+                value={rcNumber}
+                onChange={(e) => setRcNumber(e.target.value)}
+              />
+              <p style={{ marginTop: '0.4rem', marginBottom: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                Your CAC registration number if your business is registered
+              </p>
+            </div>
+          )}
+
           {role === 'VENDOR' && (
             <div className="alert" style={{ background: 'var(--bg-light)', padding: '0.75rem', borderRadius: '8px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
               To register as a Vendor, you must first be invited by a supermarket. Use the same email address that the supermarket used to invite you.
@@ -188,6 +244,8 @@ const Register = () => {
             Already have an account? <Link to="/login">Sign in</Link>
           </p>
         </form>
+        </>
+        )}
         </div>
         </div>
       </div>

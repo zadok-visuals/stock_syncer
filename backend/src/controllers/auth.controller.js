@@ -3,9 +3,17 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const db = require('../db/pool');
 
-const { sendPasswordResetEmail, unsubscribeToken } = require('../services/email.service');
+const {
+    sendPasswordResetEmail,
+    sendNewSignupNotificationEmail,
+    unsubscribeToken,
+} = require('../services/email.service');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_for_dev';
+
+// Where new-signup notifications go. Fixed on purpose: this is the StockSync
+// operations inbox, not a per-deployment setting.
+const SIGNUP_NOTIFICATION_EMAIL = 'admin@visibbu.com';
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_TIME_MS = 15 * 60 * 1000; // 15 minutes
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutes
@@ -28,7 +36,10 @@ exports.register = async (req, res) => {
     let client;
     try {
         client = await db.getClient();
-        const { email, name, password, role, tenantId, tenantName, termsAccepted, termsVersion } = req.body;
+        const {
+            email, name, password, role, tenantId, tenantName,
+            phone, rc_number, termsAccepted, termsVersion,
+        } = req.body;
 
         if (!termsAccepted) {
             return res.status(400).json({ error: 'You must accept the Terms of Service and Privacy Policy.' });
@@ -57,15 +68,24 @@ exports.register = async (req, res) => {
 
         let finalTenantId = tenantId || null;
         let vendorId = null;
+        // Only a self-registered store is held for approval. An admin joining
+        // a tenant that already exists (created and invited by a Super Admin)
+        // was vetted when that tenant was created.
+        let pendingApproval = false;
+        let storeName = null;
 
         // Auto-create tenant for SUPERMARKET_ADMIN self-registration
         if (role === 'SUPERMARKET_ADMIN' && !finalTenantId) {
             const tName = tenantName || `${name}'s Supermarket`;
             const tRes = await client.query(
-                "INSERT INTO tenants (name, subscription_status, trial_ends_at, license_expires_at) VALUES ($1, 'trial', NOW() + INTERVAL '14 days', NOW() + INTERVAL '14 days') RETURNING tenant_id",
-                [tName]
+                `INSERT INTO tenants (name, phone, rc_number, subscription_status, approval_status, trial_ends_at, license_expires_at)
+                 VALUES ($1, $2, $3, 'trial', 'pending', NOW() + INTERVAL '14 days', NOW() + INTERVAL '14 days')
+                 RETURNING tenant_id`,
+                [tName, phone || null, rc_number || null]
             );
             finalTenantId = tRes.rows[0].tenant_id;
+            pendingApproval = true;
+            storeName = tName;
         }
 
         // Link vendor for VENDOR registration
@@ -85,7 +105,32 @@ exports.register = async (req, res) => {
         );
 
         await client.query('COMMIT');
-        res.status(201).json({ message: 'User registered successfully', user: result.rows[0] });
+
+        // After COMMIT, and never fatal: the account exists either way, and a
+        // failed notification must not tell the user their signup failed. The
+        // store still shows up in the Super Admin pending list.
+        if (pendingApproval) {
+            try {
+                await sendNewSignupNotificationEmail(SIGNUP_NOTIFICATION_EMAIL, {
+                    storeName,
+                    adminName: name,
+                    adminEmail: email,
+                    phone,
+                    rcNumber: rc_number,
+                    signedUpAt: new Date(),
+                });
+            } catch (mailErr) {
+                console.error('New signup notification failed:', mailErr.message);
+            }
+        }
+
+        res.status(201).json({
+            message: pendingApproval
+                ? 'Registration received. Your account is pending approval.'
+                : 'User registered successfully',
+            user: result.rows[0],
+            pendingApproval,
+        });
     } catch (err) {
         if (client) await client.query('ROLLBACK').catch(() => {});
         console.error(err);
@@ -138,6 +183,22 @@ exports.login = async (req, res) => {
                 // `error` as well, because the frontend surfaces data.error.
                 error: 'Your account has been deactivated. Contact your administrator.'
             });
+        }
+
+        // A supermarket admin whose store has not been approved yet gets a
+        // plain explanation here rather than a token they cannot use: the auth
+        // middleware would reject it on the very next request.
+        if (user.role === 'SUPERMARKET_ADMIN' && user.tenant_id) {
+            const tenant = await db.query(
+                'SELECT approval_status FROM tenants WHERE tenant_id = $1',
+                [user.tenant_id]
+            );
+            if (tenant.rows[0]?.approval_status === 'pending') {
+                return res.status(403).json({
+                    error: 'Your account is pending approval. You will receive an email once it is activated.',
+                    pendingApproval: true,
+                });
+            }
         }
 
         // Successful login, reset attempts and update last_login

@@ -41,7 +41,15 @@ ALTER TABLE tenants
     ADD COLUMN IF NOT EXISTS next_billing_date TIMESTAMP WITH TIME ZONE,
     ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMP WITH TIME ZONE,
     ADD COLUMN IF NOT EXISTS billing_cycle VARCHAR(10) DEFAULT 'monthly',
-    ADD COLUMN IF NOT EXISTS license_expires_at TIMESTAMP WITH TIME ZONE;
+    ADD COLUMN IF NOT EXISTS license_expires_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN IF NOT EXISTS phone VARCHAR(30),
+    ADD COLUMN IF NOT EXISTS rc_number VARCHAR(50),
+    ADD COLUMN IF NOT EXISTS approval_status VARCHAR(20) DEFAULT 'approved';
+
+-- Self-registered supermarket admins land as 'pending' and are held at the
+-- auth middleware until a Super Admin approves them. Tenants created any
+-- other way — and every tenant that predates this column — are 'approved',
+-- which is what the DEFAULT gives existing rows.
 
 -- ───────────────────────────────────────────
 -- VENDORS TABLE — add missing columns only
